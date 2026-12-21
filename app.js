@@ -31,6 +31,39 @@ function fresh(){
 let p=fresh(),m=0,sel=-1,tab='Layout',past=[],future=[],scope='Current',picked=[],db,timer,seq=0,drag,busy=false
 const page=()=>p.pages[m],item=()=>page().layers[sel],starts=()=>months.map((_,i)=>i).filter(i=>i%p.count===0)
 const targets=()=>scope==='All'?starts():scope==='Selected'?[...new Set([m,...picked])]:[m]
+// Transfer layout and typography, preserving the destination's own media.
+function applyDesign(){
+ const source=page()
+ const {layers,stash,...design}=source
+ for(const id of targets()){
+  if(id===m)continue
+  const dest=p.pages[id],remaining=[...dest.layers]
+  Object.assign(dest,clone(design))
+  dest.layers=layers.map(original=>{
+   const index=remaining.findIndex(x=>x.kind===original.kind)
+   const old=index<0?null:remaining.splice(index,1)[0]
+   const next={...original}
+   if(next.kind==='Photo'){
+    delete next.src
+    const src=old?.src||dest.stash
+    if(src)next.src=src
+    for(const key of ['zoom','turn','panX','panY'])next[key]=old?.[key]??(key==='zoom'?100:0)
+   }else if(old&&next.kind!=='Title'){
+    next.text=old.text
+    if(old.src)next.src=old.src
+   }
+   return next
+  })
+  for(const extra of remaining){
+   if(extra.kind==='Photo'){if(extra.src)dest.stash=extra.src}
+   else if(!['Title','Calendar'].includes(extra.kind))dest.layers.push(extra)
+  }
+ }
+}
+function matchingLayers(){
+ const current=item(),n=page().layers.slice(0,sel).filter(v=>v.kind===current.kind).length
+ return targets().map(i=>p.pages[i].layers.filter(v=>v.kind===current.kind)[n]).filter(Boolean)
+}
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const btn=(label,action,active=false)=>'<button data-do="'+action+'" class="'+(active?'active':'')+'">'+esc(label)+'</button>'
 const row=html=>'<div class=row>'+html+'</div>',head=t=>'<h3>'+t+'</h3>'
@@ -70,13 +103,14 @@ async function preview(){
 }
 const title=i=>p.count===1?months[i]:p.count===3?'Quarter '+(i/3+1):'Full year'
 function ui(reset=false){
- $('#top').innerHTML='<button aria-label="Previous page" data-do=prev>'+icon('prev')+'</button><strong>'+title(m)+' · '+p.year+' · '+p.size+'</strong><button aria-label="Next page" data-do=next>'+icon('next')+'</button>'
+ $('#top').innerHTML='<button class="expand" aria-label="Full-screen preview" data-do="preview">'+icon('expand')+'</button><button aria-label="Previous page" data-do=prev>'+icon('prev')+'</button><strong>'+title(m)+' · '+p.year+' · '+p.size+'</strong><button aria-label="Next page" data-do=next>'+icon('next')+'</button>'
  $('#strip').innerHTML=starts().map(i=>btn(p.count===1?months[i].slice(0,3):p.count===3?'Q'+(1+i/3):title(i),'go:'+i,i===m)).join('')
  const strip=$('#strip'),active=$('#strip .active')
  strip.scrollLeft=active.offsetLeft-(strip.clientWidth-active.offsetWidth)/2
  $('nav').innerHTML=tabs.map(t=>'<button data-do="tab:'+t+'" aria-pressed="'+(tab===t)+'" class="'+(tab===t?'active':'')+'">'+icon(t)+t+'</button>').join('')
  let old=panel.scrollTop,s=page(),l=item(),html=''
  if(tab==='Layout'||tab==='Style')html+=head('Apply design to')+field('Pages to update','scope',scope,['Current','Selected','All'])+(scope==='Selected'?row(starts().map(i=>btn(title(i).slice(0,p.count===1?3:12),'pick:'+i,targets().includes(i))).join('')):'')
+ if((tab==='Layout'||tab==='Style')&&scope!=='Current')html+=row(btn('Apply current design to '+targets().length+' page'+(targets().length===1?'':'s'),'applyDesign'))+'<small>Photos and crops stay with each page. Undo restores the previous designs.</small>'
  if(tab==='Layout'){
  html=head('Page setup')+F('Year','year','number',1000,9999)+field('Pages','count',({1:'Monthly',3:'Quarterly',12:'Annual'})[p.count],['Monthly','Quarterly','Annual'])+F('Paper','size',Object.keys(sizes))+field('Orientation','orientation',p.horizontal?'Landscape':'Portrait',['Portrait','Landscape'])+head('Templates')+row(layouts.map(t=>btn(t,'layout:'+t,t===s.layout)).join(''))+html+head('Print settings')+F('Margin · mm','margin','number',0,45)+F('Binding edge','edge',['Top','Left'])+F('Binding · mm','binding','number',0,30)+F('Bleed · mm','bleed','number',0,10)+F('Crop marks','marks','checkbox')+'<small>Bleed extends the background. Marks add 5 mm on each side. Print the PDF at actual size.</small>'
  }
@@ -126,7 +160,7 @@ function update(e){
  if(e.type==='input'&&el.type==='number')return
  if(e.type==='change'&&['range','color','text','textarea'].includes(el.type))return
  if(el.dataset.edit!=='1'){remember();if(['range','textarea','text','color'].includes(el.type))el.dataset.edit='1'}
- let list=group==='p'?[p]:group==='l'?[item()]:tab==='Style'?targets().map(i=>p.pages[i]):[page()]
+ let list=group==='p'?[p]:group==='l'?(['text','panX','panY','zoom','turn'].includes(key)?[item()]:matchingLayers()):targets().map(i=>p.pages[i])
  if(el.type==='number')el.defaultValue=el.value
  for(let obj of list)obj[key]=v==='Inherit'?'':v
  changed(el.type==='select-one')
@@ -134,7 +168,7 @@ function update(e){
 panel.oninput=e=>{if(e.target.type!=='select-one')update(e)}
 panel.onchange=e=>{
  let k=e.target.dataset.k
- if(k==='scope'){scope=e.target.value;ui()}
+ if(k==='scope'){scope=e.target.value;if(scope==='All'){remember();applyDesign();changed()}else ui()}
  else if(k==='orientation'){remember();p.horizontal=e.target.value==='Landscape';changed()}
  else if(k==='count'){remember();p.count={Monthly:1,Quarterly:3,Annual:12}[e.target.value];picked=[];m-=m%p.count;sel=-1;changed()}
  else if(['select-one','number'].includes(e.target.type))update(e)
@@ -155,7 +189,7 @@ function download(blob,name){
 }
 async function projects(){
  let list=await request('getAll')
- modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.3</small>')
+ modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.4</small>')
 }
 async function switchTo(project){
  if(!await save())return
@@ -169,7 +203,7 @@ function importProject(){
  if(!Number.isFinite(a.margin)||!Number.isFinite(a.bleed)||!Number.isFinite(a.binding)||a.bleed<0||a.bleed>10||!Array.isArray(s.layers)||typeof s.labels!=='string')throw Error('Invalid page')
  for(let l of [...s.layers,{src:s.stash}])if(l.src&&!/^data:image\/(png|jpeg|webp);base64,/.test(l.src))throw Error('Invalid image')
  }
- if(a.events.some(e=>typeof e.date!=='string')||a.pages.some(s=>s.layers.some(l=>typeof l.text!=='string'||typeof l.kind!=='string')))throw Error('Invalid content')
+ if(a.events.some(e=>typeof e.date!=='string'||(e.endDate!=null&&(typeof e.endDate!=='string'||e.endDate<e.date)))||a.pages.some(s=>s.layers.some(l=>typeof l.text!=='string'||typeof l.kind!=='string')))throw Error('Invalid content')
  a.id=uid();await switchTo(a)
  })
 }
@@ -211,6 +245,8 @@ async function action(key){
  case 'event':
   if(!await ask('Delete '+p.events[i].name+'?','confirm'))return
   remember();p.events.splice(i,1);changed();return
+ case 'applyDesign':remember();applyDesign();changed();return
+ case 'preview':return openProof()
  case 'go':return go(i)
  case 'next':return go((m+p.count)%12)
  case 'prev':return go((m+12-p.count)%12)
@@ -292,7 +328,16 @@ paper.onpointermove=e=>{
  Object.assign(item(),drag.resize?{w:clamp(l.w+dx,2),h:clamp(l.h+dy,2)}:tab==='Photo'?{panX:clamp(l.panX+dx*100/l.w,-200),panY:clamp(l.panY+dy*100/l.h,-200)}:{x:clamp(l.x+dx),y:clamp(l.y+dy)})
  preview()
 }
-paper.onlostpointercapture=()=>{if(drag?.dirty)changed();drag=null}
+paper.onlostpointercapture=()=>{
+ if(drag?.dirty){
+  if(tab==='Layers'||drag.resize){
+   const {x,y,w,h}=item()
+   for(const l of matchingLayers())Object.assign(l,{x,y,w,h})
+  }
+  changed()
+ }
+ drag=null
+}
 function historyStep(from,to){
  if(!from.length)return
  to.push(p);p=from.pop();m-=m%p.count;picked=[];sel=-1;changed()

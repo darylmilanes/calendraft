@@ -1,4 +1,4 @@
-# CalenDraft 2.3
+# CalenDraft 2.4
 
 An offline-capable calendar designer. Serve the repository root over HTTPS (GitHub Pages) or run `python -m http.server` on localhost. No build, account or API key required.
 
@@ -44,3 +44,13 @@ Deploy all root files together. Updated index.html, app.js, controls.js, style.c
 ### Decoder attribution
 
 heif.js is the unmodified libheif-wasm/libheif-bundle.js from [libheif-js 1.23.7](https://www.npmjs.com/package/libheif-js/v/1.23.7) under LGPL-3.0. See HEIF-LICENSE.txt. The decoder is loaded separately in a worker and can be replaced with an API-compatible build. [Wrapper source and build instructions](https://github.com/catdad-experiments/libheif-js) and [libheif 1.23.7 source](https://github.com/strukturag/libheif/tree/v1.23.7).
+
+## Version 2.4
+
+Choose Layout or Style → Apply design to → All to copy the current design immediately to every page in the current grouping. Each page retains its own photos and crops. Use Undo to restore the prior design. Use the apply button to repeat the copy after making additional edits.
+
+Events include the start and end dates. Selecting the start initially fills both fields for a single day. Existing one-day events still work. Repeat yearly uses the same month and day boundaries, including across New Year.
+
+The expand icon beside the page arrows opens a clean preview. Swipe or use the arrows to browse. The page rotates when the paper and screen orientations differ. Where browser fullscreen is unavailable, the preview fills the app viewport.
+
+Deploy all files at the repository root. Updated index.html, app.js, controls.js, render.js, style.css, sw.js, photos.js, heif-worker.js and README.md. No database migration or Firestore changes.

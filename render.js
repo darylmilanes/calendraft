@@ -7,13 +7,25 @@ const eventColors={Birthday:'#148346',Anniversary:'#148346',PTO:'#1265cc',Holida
 const category=e=>Object.hasOwn(eventColors,e.type)?e.type:'Celebration'
 const eventInk=e=>eventColors[category(e)]
 const festive=e=>['Birthday','Anniversary'].includes(e.type)
+// Compare local ISO calendar dates, including both endpoints.
+function includesDate(e,day){
+ const end=e.endDate||e.date
+ if(day<e.date)return false
+ if(day<=end)return true
+ if(!e.repeat)return false
+ const startMD=e.date.slice(5),endMD=end.slice(5),md=day.slice(5)
+ const years=Number(end.slice(0,4))-Number(e.date.slice(0,4))
+ if(!years)return md>=startMD&&md<=endMD
+ return years>1||md>=startMD||md<=endMD
+}
 function events(m,d){
  let k=100*(m+1)+d, list=[]
  if(p.ph){
  let h=fixed[k]||extra[p.year]?.[k]||(m===7&&d>=25&&new Date(p.year,m,d).getDay()===1?'Heroes Day':'')
  if(h)list.push({type:'Holiday',name:h})
  }
- return list.concat(p.events.filter(e=>e.date.slice(5)===pad(m+1)+'-'+pad(d)&&(e.repeat?+e.date.slice(0,4)<=p.year:+e.date.slice(0,4)===p.year)))
+ const day=p.year+'-'+pad(m+1)+'-'+pad(d)
+ return list.concat(p.events.filter(e=>includesDate(e,day)))
 }
 const pad=n=>String(n).padStart(2,'0')
 function dims(){

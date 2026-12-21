@@ -127,3 +127,17 @@ footer button.primary{width:100%;min-height:44px}
 .photoProgress p:empty{margin:0}
 .failedPhotos{padding-left:18px;overflow-wrap:anywhere;max-height:24dvh;overflow:auto}
 @media(prefers-reduced-motion:no-preference){.photoProgress img{animation:breathe .9s ease-in-out infinite alternate}}
+#top{position:relative}
+#top .expand{position:absolute;right:0;width:34px}
+#top .expand svg{width:19px}
+@media(max-width:370px),(max-height:480px){#top{gap:2px;padding-right:32px}#top strong{width:auto}#top button{width:30px}}
+#entryForm label:has(#eventEnd){grid-column:1/-1}
+#proof{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;background:#101b2b;border-radius:0;padding:0;color:white}
+.viewer{position:absolute;left:50%;top:50%;display:flex;flex-direction:column;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+.sheet{flex:1;min-height:0;display:grid;place-items:center;position:relative;touch-action:none}
+.sheet canvas{width:100%;height:100%;object-fit:contain;box-shadow:none;cursor:default;pointer-events:none}
+.proofBar{display:flex;align-items:center;justify-content:center;gap:4px;position:relative;height:44px;flex:none;font-size:13px}
+.proofBar strong{width:150px;text-align:center}
+.proofBar button{width:44px;height:44px;background:transparent;border:0;color:white}
+.proofBar button:last-child{position:absolute;right:0}
+#proof[rotated] .viewer{padding:env(safe-area-inset-right) max(6px,env(safe-area-inset-bottom)) env(safe-area-inset-left) max(6px,env(safe-area-inset-top))}

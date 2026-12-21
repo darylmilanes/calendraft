@@ -1,4 +1,5 @@
 const paths={
+ expand:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
  edit:'M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z',
  trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7',
  menu:'M3 6h18M3 12h18M3 18h18',undo:'M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2',
@@ -36,10 +37,11 @@ function prepare(root){
    b.innerHTML=(el.type==='color'?'<i style="background:'+el.value+'"></i>':'')+'<em>'+esc(value)+'</em>'+icon('down')
   }
   paint()
+  el.addEventListener('input',paint)
   b.onclick=async()=>{
    let v
    if(el.type==='select-one')v=await ask(label,'options',el.value,Array.from(el.options,o=>o.value))
-   else v=await ask(label,el.type,el.value)
+   else v=await ask(label,el.type,el.value||(el.id==='eventEnd'?$('#eventDate').value:''))
    if(v==null||v===el.value)return
    el.value=v;paint()
    el.dispatchEvent(new Event(el.type==='select-one'?'change':'input',{bubbles:true}))
@@ -117,7 +119,7 @@ function ask(message,mode='message',value='',options=[]){
 }
 function menuOpen(){
  let drawer=$('#drawer')
- drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.3</small>'
+ drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.4</small>'
  drawer.onclick=async e=>{
   let k=e.target.closest('button')?.dataset.menu
   drawer.close()
@@ -139,7 +141,7 @@ document.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:
 function eventList(){
  const rows=p.events.map((e,i)=>({e,i})).sort((a,b)=>a.e.date.slice(5).localeCompare(b.e.date.slice(5)))
  return '<div class="records"><button data-do="addEvent" class="primary">Add event</button>'+rows.map(({e,i})=>
-  '<div class="record"><i style="background:'+eventInk(e)+'"></i><div><strong>'+esc(e.name)+'</strong><small>'+esc(category(e)+' · '+pretty(e.date)+(e.repeat?' · Yearly':''))+'</small></div>'+
+  '<div class="record"><i style="background:'+eventInk(e)+'"></i><div><strong>'+esc(e.name)+'</strong><small>'+esc(category(e)+' · '+pretty(e.date)+(e.endDate&&e.endDate!==e.date?' – '+pretty(e.endDate):'')+(e.repeat?' · Yearly':''))+'</small></div>'+
   '<button aria-label="Edit '+esc(e.name)+'" data-do="editEvent:'+i+'">'+icon('edit')+'</button>'+
   '<button aria-label="Delete '+esc(e.name)+'" data-do="event:'+i+'">'+icon('trash')+'</button></div>').join('')+'</div>'
 }
@@ -147,18 +149,27 @@ function editEvent(i){
  const old=p.events[i]||{type:'Birthday',name:'',date:'',repeat:true}
  modal(head(i<0?'Add event':'Edit event')+'<form id="entryForm" novalidate>'+
  field('Type','type',category(old),Object.keys(eventColors))+field('Repeat yearly','repeat',old.repeat,'checkbox')+
- field('Name','name',old.name)+'<label>Date<input type="date" value="'+esc(old.date)+'" id="eventDate"></label>'+
+ field('Name','name',old.name)+'<label>Start date<input type="date" value="'+esc(old.date)+'" id="eventDate"></label><label>End date<input type="date" value="'+esc(old.endDate||old.date)+'" id="eventEnd"></label>'+
  '<small id="eventHint"></small><small role="alert" id="error"></small><button class="primary">Save event</button></form>')
  const form=$('#entryForm'),fieldFor=k=>form.querySelector('[data-k="'+k+'"]')
  const type=fieldFor('type'),repeat=fieldFor('repeat'),date=$('#eventDate')
- const hint=()=>$('#eventHint').textContent=repeat.checked?'Repeats from the selected year. February 29 appears in leap years.':'Appears only in the selected year.'
+ const end=$('#eventEnd')
+ let previous=date.value
+ date.oninput=()=>{
+  if(!end.value||end.value===previous||end.value<date.value){
+   end.value=date.value;end.dispatchEvent(new Event('input'))
+  }
+  previous=date.value
+ }
+ const hint=()=>$('#eventHint').textContent='Use the same date for a single day.'+(repeat.checked?' Repeats yearly from the start date.':'')
  type.onchange=()=>{repeat.checked=festive({type:type.value});hint()}
  repeat.onchange=hint;hint()
  form.onsubmit=e=>{
   e.preventDefault()
   const name=fieldFor('name').value.trim()
   if(!name||!date.value){$('#error').textContent='Enter a name and choose a date.';return}
-  const record={name,type:type.value,repeat:repeat.checked,date:date.value}
+  if(!end.value||end.value<date.value){$('#error').textContent='End date must be on or after the start date.';return}
+  const record={name,type:type.value,repeat:repeat.checked,date:date.value,endDate:end.value}
   remember()
   if(i<0)p.events.push(record);else p.events[i]=record
   const month=Number(record.date.slice(5,7))-1
@@ -219,4 +230,58 @@ async function hardRefresh(){
 if(typeof location!=='undefined'){
  const clean=new URL(location.href)
  if(clean.searchParams.has('refresh')){clean.searchParams.delete('refresh');history.replaceState(null,'',clean.href)}
+}
+
+// Rotate just the preview when the paper and viewport have different orientations.
+async function openProof(){
+ const box=document.createElement('dialog')
+ box.id='proof';box.setAttribute('aria-label','Full-screen calendar preview')
+ box.innerHTML='<div class="viewer"><div class="sheet"></div><div class="proofBar"><button aria-label="Previous page">'+icon('prev')+'</button><strong aria-live="polite"></strong><button aria-label="Next page">'+icon('next')+'</button><button aria-label="Close preview">'+icon('close')+'</button></div></div>'
+ document.body.append(box)
+ const viewer=box.querySelector('.viewer'),sheet=box.querySelector('.sheet'),label=box.querySelector('strong')
+ const [prev,next,close]=box.querySelectorAll('button')
+ let index=m,serial=0,turned=false
+ function fitProof(){
+  const w=box.clientWidth,h=box.clientHeight
+  turned=p.horizontal!==(w>h)
+  box.toggleAttribute("rotated",turned)
+  viewer.style.width=(turned?h:w)+'px'
+  viewer.style.height=(turned?w:h)+'px'
+  viewer.style.transform='translate(-50%,-50%) rotate('+(turned?90:0)+'deg)'
+ }
+ async function show(delta){
+  index=(index+delta*p.count+12)%12
+  const id=++serial
+  const canvas=document.createElement('canvas')
+  label.textContent=title(index)+' · '+p.year
+  canvas.setAttribute('aria-label',label.textContent)
+  try{
+   await render(canvas,index,175)
+   if(id!==serial||!box.open){canvas.width=canvas.height=1;return}
+   const old=sheet.firstChild
+   sheet.replaceChildren(canvas)
+   if(old)old.width=old.height=1
+  }catch{if(id===serial)sheet.textContent='Preview unavailable. Try reopening this page.'}
+ }
+ prev.hidden=next.hidden=p.count===12
+ prev.onclick=()=>show(-1);next.onclick=()=>show(1);close.onclick=()=>box.close()
+ box.onkeydown=e=>{if(e.key==='ArrowLeft')show(-1);if(e.key==='ArrowRight')show(1)}
+ let start
+ sheet.onpointerdown=e=>{start=turned?e.clientY:e.clientX;sheet.setPointerCapture(e.pointerId)}
+ sheet.onpointerup=e=>{
+  const delta=(turned?e.clientY:e.clientX)-start
+  if(Math.abs(delta)>45&&p.count!==12)show(delta<0?1:-1)
+ }
+ const observer=new ResizeObserver(fitProof)
+ let owns=false
+ box.onclose=()=>{
+  serial++;observer.disconnect()
+  if(owns&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+  if(sheet.firstChild)sheet.firstChild.width=sheet.firstChild.height=1
+  box.remove()
+ }
+ if(!document.fullscreenElement&&document.fullscreenEnabled&&document.documentElement.requestFullscreen){
+  try{await document.documentElement.requestFullscreen();owns=true}catch{}
+ }
+ box.showModal();fitProof();observer.observe(box);show(0)
 }

@@ -15,7 +15,7 @@ function readPhoto(blob,asURL=false){
  }),30000,()=>r.abort())
 }
 async function heifFrame(file){
- const worker=new Worker('heif-worker.js?v=2.3')
+ const worker=new Worker('heif-worker.js?v=2.4')
  try{
   const data=await timed(new Promise((resolve,reject)=>{
    worker.onmessage=e=>e.data?resolve(e.data):reject(Error('format'))
