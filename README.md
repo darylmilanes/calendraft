@@ -1,4 +1,4 @@
-# CalenDraft 2.0
+# CalenDraft 2.1
 
 An offline-capable calendar designer. Serve the repository root over HTTPS (GitHub Pages) or run `python -m http.server` on localhost. No build, account or API key required.
 
@@ -16,3 +16,11 @@ The menu manages local projects and JSON backups. Back up before clearing browse
 ## Philippine dates
 
 The 2027 national list follows [Proclamation 1427](https://pco.gov.ph/news_releases/pbbm-declares-2027-regular-and-special-holidays/), including the EDSA working observance. Other years show common recurring dates only. Add Eid dates, local holidays, moved observances and later declarations manually. No online holiday updates.
+
+## Version 2.1
+
+Open Layout → Page setup → Orientation for Portrait or Landscape. Page zoom is restricted where the device allows it. Photo zoom still changes the crop. The menu contains projects, backups, help and refresh. The app uses custom controls for choices, dates, colors and confirmations. Device file pickers and download handling remain system-managed.
+
+Deploy the repository root directly to GitHub Pages, serving index.html and sw.js from the same directory. No database migration or Firestore rule changes. The existing IndexedDB project format remains in use. If an older installation is still showing v2.0, reopen it online so the service worker can update. For rollback, restore the previous release together with its matching service worker and assets.
+
+Changed files include index.html, style.css, app.js, controls.js, manifest.webmanifest, sw.js and README.md. Rendering and file writers are unchanged.
