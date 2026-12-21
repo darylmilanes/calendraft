@@ -163,3 +163,9 @@ footer button.primary{width:100%;min-height:44px}
 output{float:right;font-weight:600;color:var(--ink)}
 #body .saveFile{background:var(--ink);color:white;border-radius:var(--radius);font-weight:600;text-decoration:none;display:grid;place-items:center;min-height:44px}
 #exportHint:not(:empty){display:block;margin-bottom:10px;color:#a13023}
+#alignment{position:absolute;pointer-events:none;z-index:1}
+#alignment::before,#alignment::after{content:"";position:absolute;filter:drop-shadow(0 0 1px #102c48);opacity:.85}
+#alignment::before{left:50%;top:0;bottom:0;border-left:1px dashed white}
+#alignment::after{top:50%;left:0;right:0;border-top:1px dashed white}
+#alignment.alignedX::before{border-left:2px solid #00e5ff;transform:translateX(-1px);opacity:1}
+#alignment.alignedY::after{border-top:2px solid #00e5ff;transform:translateY(-1px);opacity:1}

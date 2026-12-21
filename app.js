@@ -245,7 +245,7 @@ function download(blob,name){
 }
 async function projects(){
  let list=await request('getAll')
- modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.6.2</small>')
+ modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.6.3</small>')
 }
 async function switchTo(project){
  if(!await save())return
@@ -458,6 +458,46 @@ function syncCrop(){
   if(slider)slider.value=item()[k]
  }
 }
+// Keep alignment feedback separate from the artwork and all export canvases.
+const guides=document.createElement('div')
+guides.id='alignment';guides.hidden=true;guides.setAttribute('aria-hidden','true')
+paper.after(guides)
+function showGuides(l,crop){
+ const {W,H}=dims(),box=paper.getBoundingClientRect()
+ const [x,y,w,h]=crop?rect(l):[0,0,W,H]
+ const a=box.width*w/W,b=box.height*h/H
+ Object.assign(guides.style,{
+  width:a+'px',height:b+'px',
+  transform:'translate('+((x+w/2)/W-.5)*box.width+'px,'+((y+h/2)/H-.5)*box.height+'px) rotate('+(crop?l.angle:0)+'deg)'
+ })
+ const [lx,ly,lw,lh]=rect(l)
+ const offsetX=crop?l.panX*a/100:(lx+lw/2-W/2)*box.width/W
+ const offsetY=crop?l.panY*b/100:(ly+lh/2-H/2)*box.height/H
+ guides.classList.toggle('alignedX',Math.abs(offsetX)<.01)
+ guides.classList.toggle('alignedY',Math.abs(offsetY)<.01)
+ guides.hidden=false
+}
+function snapPosition(value,center,span,axis){
+ const distance=Math.abs(value-center)*span/100
+ drag[axis]=distance<=(drag[axis]?10:6)
+ return drag[axis]?center:value
+}
+function moveLayer(l,dx,dy,clamp){
+ const {W,H,cw,ch,x,y}=dims(),box=paper.getBoundingClientRect()
+ const a=box.width*cw/W,b=box.height*ch/H,target=item()
+ if(tab==='Photo'){
+  const rad=l.angle*Math.PI/180,co=Math.cos(rad),si=Math.sin(rad)
+  const px=l.panX+(dx*co+dy*ch/cw*si)*100/l.w
+  const py=l.panY+(dy*co-dx*cw/ch*si)*100/l.h
+  target.panX=snapPosition(clamp(px,-200),0,a*l.w/100,'snapX')
+  target.panY=snapPosition(clamp(py,-200),0,b*l.h/100,'snapY')
+  limitCrop(target);syncCrop()
+ }else{
+  target.x=snapPosition(clamp(l.x+dx),(W/2-x)*100/cw-l.w/2,a,'snapX')
+  target.y=snapPosition(clamp(l.y+dy),(H/2-y)*100/ch-l.h/2,b,'snapY')
+ }
+ showGuides(target,tab==='Photo')
+}
 paper.onpointerdown=e=>{
  if(busy)return
  if(drag)return
@@ -469,18 +509,20 @@ paper.onpointerdown=e=>{
  if(!l)return ui()
  if(tab!=='Photo'||l.kind!=='Photo'){tab='Layers';foldState.Layers='Edit layer'}
  if(l.kind==='Photo')limitCrop(l)
- drag={x,y,l:clone(l),resize};paper.setPointerCapture(e.pointerId);ui()
+ drag={x,y,l:clone(l),resize,id:e.pointerId};paper.setPointerCapture(e.pointerId);ui()
 }
 paper.onpointermove=e=>{
- if(!drag)return
+ if(!drag||drag.id!==e.pointerId)return
  let [x,y]=pos(e),dx=x-drag.x,dy=y-drag.y,l=drag.l
  if(!drag.dirty){remember();drag.dirty=true}
  let clamp=(v,min=-100)=>Math.min(200,Math.max(min,Math.round(v)))
- Object.assign(item(),drag.resize?{w:clamp(l.w+dx,2),h:clamp(l.h+dy,2)}:tab==='Photo'?{panX:clamp(l.panX+dx*100/l.w,-200),panY:clamp(l.panY+dy*100/l.h,-200)}:{x:clamp(l.x+dx),y:clamp(l.y+dy)})
- if(tab==='Photo'&&!drag.resize){limitCrop(item());syncCrop()}
+ if(drag.resize)Object.assign(item(),{w:clamp(l.w+dx,2),h:clamp(l.h+dy,2)})
+ else moveLayer(l,dx,dy,clamp)
  preview()
 }
-paper.onlostpointercapture=()=>{
+paper.onpointerup=paper.onpointercancel=paper.onlostpointercapture=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ guides.hidden=true
  if(drag?.dirty){
   copied.delete(item())
   if(tab==='Layers'||drag.resize){

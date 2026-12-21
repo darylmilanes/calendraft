@@ -1,4 +1,4 @@
-# CalenDraft 2.6.2
+# CalenDraft 2.6.3
 
 An offline-capable calendar designer. Serve the repository root over HTTPS (GitHub Pages) or run `python -m http.server` on localhost. No build, account or API key required.
 
@@ -84,3 +84,7 @@ Deploy the root files together. Updated index.html, app.js, controls.js, render.
 Export → Create file prepares the calendar once. Tap Download, or Share on devices that support sharing the file. Dismissing Share leaves the download available. Browser and system download prompts are controlled by the device.
 
 A temporary rendering or encoding failure gets one retry. If preparation fails, the export panel retains page selection, format and resolution and offers an inline retry. Existing project data is unchanged. Deploy the complete root folder. Updated app.js, files.js, style.css, index.html, controls.js, photos.js, heif-worker.js, sw.js and README.md. No Firestore changes.
+
+## Version 2.6.3
+
+Drag a photo in Photo mode to center it within its frame. Move a layer in Layers mode to center it on the page. Guides turn solid as each axis snaps independently. Release to hide the guides. Guides appear only in the editor.
