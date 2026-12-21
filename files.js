@@ -36,7 +36,7 @@ async function zip(pages){
 }
 // Replace the browser's default 96 dpi density without recompressing pixels.
 async function density(blob,dpi){
- const a=new Uint8Array(await blob.arrayBuffer()),view=new DataView(a.buffer)
+ const a=new Uint8Array(await blob.slice(0,65536).arrayBuffer()),view=new DataView(a.buffer)
  const chunk=new Uint8Array(21),out=new DataView(chunk.buffer)
  out.setUint32(0,9);chunk.set(bytes('pHYs'),4)
  out.setUint32(8,Math.round(dpi/0.0254));out.setUint32(12,Math.round(dpi/0.0254));chunk[16]=1

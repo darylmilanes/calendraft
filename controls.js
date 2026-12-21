@@ -122,7 +122,7 @@ function ask(message,mode='message',value='',options=[]){
 }
 function menuOpen(){
  let drawer=$('#drawer')
- drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.6.1</small>'
+ drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.6.2</small>'
  drawer.onclick=async e=>{
   let k=e.target.closest('button')?.dataset.menu
   drawer.close()

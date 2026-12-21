@@ -95,7 +95,7 @@ function request(method,...args){return new Promise((ok,no)=>{
  tx.oncomplete=()=>ok(r.result);tx.onabort=()=>no(tx.error)
 })}
 async function save(){
- clearTimeout(timer)
+ clearTimeout(timer);timer=null
  try{await request('put',p);localStorage.last=p.id;$('#status').textContent='Saved'}catch{$('#status').textContent='Unsaved';ask('Local save failed. Export a project backup before closing.');return false}
  return true
 }
@@ -245,7 +245,7 @@ function download(blob,name){
 }
 async function projects(){
  let list=await request('getAll')
- modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.6.1</small>')
+ modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.6.2</small>')
 }
 async function switchTo(project){
  if(!await save())return
@@ -267,7 +267,7 @@ function importProject(){
 function exportMenu(){
  let {W,H}=dims()
  const checks=starts().map(i=>'<label><input class=pick type=checkbox value="'+i+'" '+(i===m?'checked':'')+'>'+ (p.count===1?months[i].slice(0,3):p.count===3?'Q'+(1+i/3):title(i))+'</label>').join('')
- modal(head('Export calendar')+'<p>'+p.size+' · '+W.toFixed(1)+' × '+H.toFixed(1)+' mm</p><div class=fields>'+field('Format','output','PDF',['PDF','PNG','ZIP'])+field('Resolution · dpi','dpi','300',['150','300'])+'</div>'+(p.count===12?'':row(btn('Current','current')+btn('All pages','all')))+'<div id=checks class="pages'+p.count+'">'+checks+'</div><small>Multiple PNGs download as a ZIP. Print PDFs at 100% scale.</small><footer><button class=primary data-do="build">Create file</button></footer>')
+ modal(head('Export calendar')+'<p>'+p.size+' · '+W.toFixed(1)+' × '+H.toFixed(1)+' mm</p><div class=fields>'+field('Format','output','PDF',['PDF','PNG','ZIP'])+field('Resolution · dpi','dpi','300',['150','300'])+'</div>'+(p.count===12?'':row(btn('Current','current')+btn('All pages','all')))+'<div id=checks class="pages'+p.count+'">'+checks+'</div><small>Multiple PNGs download as a ZIP. Print PDFs at 100% scale.</small><footer><small id=exportHint role=status></small><button class=primary data-do="build">Create file</button></footer>')
  $('#checks').hidden=p.count===12
  $('#checks').onchange=selectionCount
  selectionCount()
@@ -276,24 +276,102 @@ function selectionCount(){
  const n=document.querySelectorAll('.pick:checked').length,b=$('[data-do=build]')
  b.disabled=!n;b.textContent=n?'Create file · '+n+(n===1?' page':' pages'):'Select pages'
 }
-async function build(){
- let ids=[...document.querySelectorAll('.pick:checked')].map(el=>+el.value)
- if(!ids.length)return ask('Select a page.')
- let fmt=$('[data-k=output]').value,dpi=+$('[data-k=dpi]').value,{W,H}=dims(),pages=[],base='CalenDraft-'+p.year
- busy=true;$('#close').disabled=true
+function readyFile(blob,name){
+ if(!blob?.size)throw Error('Empty export')
+ const url=URL.createObjectURL(blob)
+ const link=document.createElement('a')
+ link.download=name;link.href=url;link.textContent='Download'
+ link.className='saveFile'
+ const actions=document.createElement('div')
+ actions.className='row';actions.append(link)
+ const note=document.createElement('small')
+ note.setAttribute('role','status')
+ let file
  try{
- for(let i of ids){
- modal(head('Preparing '+title(i)+'…'))
- let c=await render(document.createElement('canvas'),i,dpi)
- let blob=await new Promise(ok=>c.toBlob(ok,fmt==='PDF'?'image/jpeg':'image/png',.98))
- if(!blob)throw Error('Try 150 dpi.')
- if(fmt!=='PDF')blob=await density(blob,dpi)
- pages.push({blob,width:c.width,height:c.height,name:base+'-'+pad(i+1)+'.png'});c.width=c.height=1
+  if(navigator.share&&navigator.canShare){
+   const candidate=new File([blob],name,{type:blob.type})
+   if(navigator.canShare({files:[candidate]}))file=candidate
+  }
+ }catch{/* Download remains available when file sharing is unsupported. */}
+ if(file){
+  const share=document.createElement('button')
+  share.textContent='Share';actions.append(share)
+  share.onclick=async()=>{
+   if(share.disabled)return
+   share.disabled=true;note.textContent=''
+   try{await navigator.share({files:[file]})}
+   catch(error){
+    if(error?.name!=='AbortError')note.textContent='Sharing is unavailable. Use Download to save this file.'
+   }finally{share.disabled=false}
+  }
  }
- if(fmt==='PDF')download(await pdf(pages,W*72/25.4,H*72/25.4),base+'.pdf')
- else if(fmt==='ZIP'||pages.length>1)download(await zip(pages),base+'.zip')
- else download(pages[0].blob,pages[0].name)
- }finally{busy=false;$('#close').disabled=false}
+ modal(head('Your file is ready')+'<p>'+esc(name)+'</p>')
+ $('#body').append(actions,note)
+ dialog.addEventListener('close',()=>{
+  actions.remove()
+  // Give the browser time to finish handing off a download after dismissal.
+  setTimeout(()=>URL.revokeObjectURL(url),60000)
+ },{once:true})
+}
+async function exportPage(canvas,id,dpi,format){
+ const type=format==='PDF'?'image/jpeg':'image/png'
+ try{
+  await render(canvas,id,dpi)
+  const {width,height}=canvas
+  const blob=await timed(new Promise(resolve=>canvas.toBlob(resolve,type,.98)),60000)
+  if(!blob?.size||blob.type!==type)throw Error('Image encoding failed')
+  canvas.width=canvas.height=1
+  return {width,height,blob:format==='PDF'?blob:await density(blob,dpi)}
+ }finally{canvas.width=canvas.height=1}
+}
+async function build(){
+ if(busy)return
+ const ids=Array.from(document.querySelectorAll('.pick:checked'),el=>+el.value)
+ if(!ids.length){selectionCount();return}
+ const format=$('[data-k=output]').value,dpi=+$('[data-k=dpi]').value
+ const {W,H}=dims(),base='CalenDraft-'+p.year,pages=[]
+ const root=$('#body'),settings=Array.from(root.children)
+ const progress=document.createElement('p')
+ progress.setAttribute('role','status')
+ const canvas=document.createElement('canvas')
+ busy=true;$('#close').disabled=true
+ const prior=settings.map(el=>el.hidden)
+ root.querySelector('#exportHint').textContent=''
+ settings.forEach(el=>el.hidden=true);root.append(progress)
+ let current
+ try{
+  for(const id of ids){
+   current=title(id)
+   progress.textContent='Preparing '+current+' · '+(pages.length+1)+' of '+ids.length
+   await pause(20)
+   let pageImage
+   for(let attempt=0;attempt<2;attempt++){
+    try{pageImage=await exportPage(canvas,id,dpi,format);break}
+    catch(error){
+     if(attempt||error.name==='AbortError'||error.message==='timeout')throw error
+     await pause(250)
+    }
+   }
+   pages.push({...pageImage,name:base+'-'+pad(id+1)+'.png'})
+  }
+  current=''
+  progress.textContent='Finishing your file…'
+  if(format==='PDF')readyFile(await pdf(pages,W*72/25.4,H*72/25.4),base+'.pdf')
+  else if(format==='ZIP'||pages.length>1)readyFile(await zip(pages),base+'.zip')
+  else readyFile(pages[0].blob,pages[0].name)
+ }catch(error){
+  progress.remove()
+  settings.forEach((el,i)=>el.hidden=prior[i])
+  if(error?.name!=='AbortError'){
+   console.error('Calendar export',error)
+   const hint=$('#exportHint')
+   hint.textContent='Couldn’t prepare '+(current||'the file')+'. '+(dpi===300?'Try 150 dpi. ':ids.length>1?'Try fewer pages. ':'Check the page photos and try again.')
+   $('[data-do=build]').textContent='Try again'
+  }
+ }finally{
+  pages.length=0
+  busy=false;$('#close').disabled=false
+ }
 }
 async function action(key){
  let [op,arg]=key.split(':'),i=Number(arg),s=page(),l=item(),a=s.layers
@@ -450,5 +528,5 @@ opening.onsuccess=async()=>{
  ui();await save()
 }
 opening.onerror=()=>{ui();ask('Device storage unavailable. Export backups before leaving.')}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&db)save()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&db&&timer)save()})
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'})

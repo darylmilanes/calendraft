@@ -1,4 +1,4 @@
-# CalenDraft 2.6.1
+# CalenDraft 2.6.2
 
 An offline-capable calendar designer. Serve the repository root over HTTPS (GitHub Pages) or run `python -m http.server` on localhost. No build, account or API key required.
 
@@ -78,3 +78,9 @@ Dates → Categories & colors sets project-wide defaults, including Philippine h
 Select a layer in Layers or a photo in Photo, then open Shadow. Raise opacity above zero and adjust color, blur and horizontal or vertical offset. Shadow distances are in millimeters and carry through to exports. Existing projects start with shadows off.
 
 Deploy the root files together. Updated index.html, app.js, controls.js, render.js, style.css, sw.js, photos.js, heif-worker.js and README.md. No database migration or Firestore changes.
+
+## Version 2.6.2
+
+Export → Create file prepares the calendar once. Tap Download, or Share on devices that support sharing the file. Dismissing Share leaves the download available. Browser and system download prompts are controlled by the device.
+
+A temporary rendering or encoding failure gets one retry. If preparation fails, the export panel retains page selection, format and resolution and offers an inline retry. Existing project data is unchanged. Deploy the complete root folder. Updated app.js, files.js, style.css, index.html, controls.js, photos.js, heif-worker.js, sw.js and README.md. No Firestore changes.
