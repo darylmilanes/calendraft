@@ -155,3 +155,9 @@ footer button.primary{width:100%;min-height:44px}
 .numbers [role=option]{position:absolute;left:0;right:0;text-align:center;line-height:44px;cursor:pointer;font-size:16px;border-radius:10px}
 .numbers .cursor{background:var(--wash)}
 .numbers [aria-selected=true]{font-weight:700;background:var(--warm);color:var(--accent)}
+.sheet{overflow:hidden;user-select:none;-webkit-user-select:none}
+.sheet canvas{transform-origin:center}
+#categoryForm small{grid-column:1/-1;color:#b42335}
+#categoryForm small:empty{display:none}
+#panel label:has(output){display:block}
+output{float:right;font-weight:600;color:var(--ink)}

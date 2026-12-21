@@ -4,8 +4,20 @@ const sizes={A4:[210,297],Letter:[215.9,279.4],Folio:[215.9,330.2]}
 const fixed={101:'New Year',409:'Araw ng Kagitingan',501:'Labor Day',612:'Independence Day',821:'Ninoy Aquino Day',1101:'All Saints',1130:'Bonifacio Day',1208:'Immaculate Conception',1225:'Christmas',1230:'Rizal Day',1231:'Year end'}
 const extra={2027:{206:'Chinese New Year',225:'EDSA (working)',325:'Maundy Thursday',326:'Good Friday',327:'Black Saturday',1102:'All Souls',1224:'Christmas Eve'}}
 const eventColors={Birthday:'#148346',Anniversary:'#148346',PTO:'#1265cc',Holiday:'#cf2828',Celebration:'#987000',Reminder:'#de6200'}
-const category=e=>Object.hasOwn(eventColors,e.type)?e.type:'Celebration'
-const eventInk=(e,s)=>s?.['event'+category(e)]||eventColors[category(e)]
+const validInk=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)
+const categoryNames=()=>[...Object.keys(eventColors),...(p.categories||[]).map(c=>c.name)]
+const category=e=>categoryNames().includes(e.type)?e.type:'Celebration'
+function categoryKey(name){
+ return Object.hasOwn(eventColors,name)?'event'+name:'event_'+p.categories.find(c=>c.name===name).id
+}
+function defaultInk(name){
+ const value=p[categoryKey(name)]
+ return validInk(value)?value:eventColors[name]||'#7852bb'
+}
+function eventInk(e,s){
+ const name=category(e),ink=s?.[categoryKey(name)]
+ return validInk(e.color)?e.color:validInk(ink)?ink:defaultInk(name)
+}
 const festive=e=>['Birthday','Anniversary'].includes(e.type)
 // Compare local ISO calendar dates, including both endpoints.
 function includesDate(e,day){
@@ -90,14 +102,23 @@ async function picture(src){
 async function render(canvas,m,dpi,selection=-1){
  const {W,H,b,w,h}=dims(),s=p.pages[m],scale=dpi/25.4
  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
- const c=canvas.getContext('2d')
+ let c=canvas.getContext('2d')
  c.scale(scale,scale);c.fillStyle='white';c.fillRect(0,0,W,H)
  c.fillStyle=s.bg;c.fillRect(b-p.bleed,b-p.bleed,w+2*p.bleed,h+2*p.bleed)
  c.textAlign='center';c.textBaseline='middle'
  for(let [i,l] of s.layers.entries()){
  let [x,y,a,t]=rect(l)
  c.save();c.translate(x+a/2,y+t/2);c.rotate(l.angle*Math.PI/180);c.translate(-a/2,-t/2)
- c.globalAlpha=l.opacity/100
+ const output=c
+ let surface
+ if(l.shadow>0){
+  surface=document.createElement('canvas')
+  const density=Math.min(scale,4000/Math.max(a,t),Math.sqrt(12000000/(a*t)))
+  surface.width=Math.ceil(a*density);surface.height=Math.ceil(t*density)
+  c=surface.getContext('2d')
+  c.scale(surface.width/a,surface.height/t)
+  c.textAlign='center';c.textBaseline='middle'
+ }else c.globalAlpha=l.opacity/100
  c.beginPath();c.rect(0,0,a,t);c.clip()
  if(l.kind==='Photo'||l.kind==='Logo'){
  const img=l.src?await picture(l.src):null
@@ -140,6 +161,15 @@ async function render(canvas,m,dpi,selection=-1){
   })
   c.restore()
  })
+ }
+ if(surface){
+  c=output;c.globalAlpha=l.opacity/100
+  const color=validInk(l.shadowColor)?l.shadowColor:'#102d49'
+  c.shadowColor=color+Math.round(Math.min(100,l.shadow)*2.55).toString(16).padStart(2,'0')
+  c.shadowBlur=(l.shadowBlur??3)*scale
+  c.shadowOffsetX=(l.shadowX??1)*scale;c.shadowOffsetY=(l.shadowY??2)*scale
+  c.drawImage(surface,0,0,a,t)
+  surface.width=surface.height=1
  }
  c.restore()
  if(i===selection){c.save();c.strokeStyle='#1685f8';c.lineWidth=.6;c.setLineDash([2,1]);c.strokeRect(x,y,a,t);c.fillStyle=c.strokeStyle;c.fillRect(x+a-2,y+t-2,4,4);c.restore()}

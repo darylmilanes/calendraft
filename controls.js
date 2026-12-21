@@ -122,7 +122,7 @@ function ask(message,mode='message',value='',options=[]){
 }
 function menuOpen(){
  let drawer=$('#drawer')
- drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.6</small>'
+ drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.6.1</small>'
  drawer.onclick=async e=>{
   let k=e.target.closest('button')?.dataset.menu
   drawer.close()
@@ -151,8 +151,9 @@ function eventList(){
 function editEvent(i){
  const old=p.events[i]||{type:'Birthday',name:'',date:'',repeat:true}
  modal(head(i<0?'Add event':'Edit event')+'<form id="entryForm" novalidate>'+
- field('Type','type',category(old),Object.keys(eventColors))+field('Repeat yearly','repeat',old.repeat,'checkbox')+
+ field('Type','type',category(old),categoryNames())+field('Repeat yearly','repeat',old.repeat,'checkbox')+
  field('Name','name',old.name)+'<label>Start date<input type="date" value="'+esc(old.date)+'" id="eventDate"></label><label>End date<input type="date" value="'+esc(old.endDate||old.date)+'" id="eventEnd"></label>'+
+ field('Custom color','override',!!old.color,'checkbox')+field('Event color','eventColor',eventInk(old,page()),'color')+
  '<small id="eventHint"></small><small role="alert" id="error"></small><button class="primary">Save event</button></form>')
  const form=$('#entryForm'),fieldFor=k=>form.querySelector('[data-k="'+k+'"]')
  const type=fieldFor('type'),repeat=fieldFor('repeat'),date=$('#eventDate')
@@ -165,7 +166,13 @@ function editEvent(i){
   previous=date.value
  }
  const hint=()=>$('#eventHint').textContent='Use the same date for a single day.'+(repeat.checked?' Repeats yearly from the start date.':'')
- type.onchange=()=>{repeat.checked=festive({type:type.value});hint()}
+ const override=fieldFor('override'),color=fieldFor('eventColor')
+ function refreshColor(){
+  color.parentElement.hidden=!override.checked
+  if(!override.checked){color.value=eventInk({type:type.value},page());color.dispatchEvent(new Event('input'))}
+ }
+ override.onchange=refreshColor;refreshColor()
+ type.onchange=()=>{repeat.checked=festive({type:type.value});refreshColor();hint()}
  repeat.onchange=hint;hint()
  form.onsubmit=e=>{
   e.preventDefault()
@@ -174,6 +181,7 @@ function editEvent(i){
   if(!end.value||end.value<date.value){$('#error').textContent='End date must be on or after the start date.';return}
   const record={name,type:type.value,repeat:repeat.checked,date:date.value,endDate:end.value}
   remember()
+  if(override.checked)record.color=color.value
   if(i<0)p.events.push(record);else p.events[i]=record
   const month=Number(record.date.slice(5,7))-1
   m=month-month%p.count;sel=-1;foldState.Dates='Saved events'
@@ -245,6 +253,7 @@ async function openProof(){
  const [prev,next,close]=box.querySelectorAll('button')
  let index=m,serial=0,turned=false
  function fitProof(){
+  resetZoom()
   const w=box.clientWidth,h=box.clientHeight
   turned=p.horizontal!==(w>h)
   box.toggleAttribute("rotated",turned)
@@ -253,6 +262,7 @@ async function openProof(){
   viewer.style.transform='translate(-50%,-50%) rotate('+(turned?90:0)+'deg)'
  }
  async function show(delta){
+  resetZoom()
   index=(index+delta*p.count+12)%12
   const id=++serial
   const canvas=document.createElement('canvas')
@@ -269,11 +279,48 @@ async function openProof(){
  prev.hidden=next.hidden=p.count===12
  prev.onclick=()=>show(-1);next.onclick=()=>show(1);close.onclick=()=>box.close()
  box.onkeydown=e=>{if(e.key==='ArrowLeft')show(-1);if(e.key==='ArrowRight')show(1)}
- let start
- sheet.onpointerdown=e=>{start=turned?e.clientY:e.clientX;sheet.setPointerCapture(e.pointerId)}
- sheet.onpointerup=e=>{
-  const delta=(turned?e.clientY:e.clientX)-start
-  if(Math.abs(delta)>45&&p.count!==12)show(delta<0?1:-1)
+ const fingers=new Map()
+ let zoom=1,dx=0,dy=0,anchor,swipe=null
+ function transform(){
+  const canvas=sheet.querySelector('canvas')
+  if(!canvas)return
+  const w=sheet.clientWidth,h=sheet.clientHeight,fit=Math.min(w/canvas.width,h/canvas.height)
+  const bound=(v,max)=>Math.sign(v)*Math.min(Math.abs(v),Math.max(0,max/2))
+  dx=bound(dx,canvas.width*fit*zoom-w);dy=bound(dy,canvas.height*fit*zoom-h)
+  canvas.style.transform='translate('+dx+'px,'+dy+'px) scale('+zoom+')'
+ }
+ function resetZoom(){zoom=1;dx=dy=0;swipe=null;fingers.clear();transform()}
+ function point(e){
+  const r=sheet.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2
+  return turned?{x:y,y:-x}:{x,y}
+ }
+ function gesture(){
+  const [a,b]=fingers.values()
+  return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}:{...a,d:1}
+ }
+ function begin(){anchor={...gesture(),zoom,dx,dy}}
+ sheet.onpointerdown=e=>{
+  if(fingers.size>=2)return
+  fingers.set(e.pointerId,point(e));sheet.setPointerCapture(e.pointerId)
+  swipe=fingers.size===1&&zoom===1?point(e):null
+  begin()
+ }
+ sheet.onpointermove=e=>{
+  if(!fingers.has(e.pointerId))return
+  fingers.set(e.pointerId,point(e))
+  const g=gesture()
+  if(fingers.size===2)zoom=Math.min(5,Math.max(1,anchor.zoom*g.d/anchor.d))
+  dx=g.x-(anchor.x-anchor.dx)*zoom/anchor.zoom
+  dy=g.y-(anchor.y-anchor.dy)*zoom/anchor.zoom
+  transform()
+ }
+ sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
+  if(!fingers.delete(e.pointerId))return
+  const start=swipe;swipe=null
+  if(fingers.size){begin();return}
+  if(!start||e.type!=='pointerup'||p.count===12)return
+  const end=point(e),delta=end.x-start.x
+  if(Math.abs(delta)>45&&Math.abs(delta)>Math.abs(end.y-start.y))show(delta<0?1:-1)
  }
  const observer=new ResizeObserver(fitProof)
  let owns=false
@@ -337,4 +384,30 @@ function numberList(label,min,max,current){
   modal.onclose=()=>{modal.remove();resolve(answer)}
   modal.showModal();reveal()
  })
+}
+
+function categoryFields(project){
+ let html=row(btn('Add category','newCategory'))
+ html+='<small>'+(project?'Project colors apply to every page, including Philippine holidays.':'These colors apply to the pages selected under Apply design to.')+'</small>'
+ for(const name of categoryNames()){
+  const key=categoryKey(name)
+  html+=field(esc(name),(project?'category.':'s.')+key,project?defaultInk(name):eventInk({type:name},page()),'color')
+ }
+ return html
+}
+function newCategory(){
+ modal(head('Add category')+'<form id="categoryForm">'+field('Name','categoryName','')+field('Color','categoryColor','#7852bb','color')+'<small role="alert"></small><button class="primary">Save category</button></form>')
+ const form=$('#categoryForm')
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const name=form.querySelector('[data-k=categoryName]').value.trim().replace(/\s+/g,' ')
+  const error=form.querySelector('small')
+  if(!name||name.length>36){error.textContent='Enter a name up to 36 characters.';return}
+  if([...categoryNames(),'Custom'].some(k=>k.toLowerCase()===name.toLowerCase())){error.textContent='Choose a different category name.';return}
+  remember()
+  const id=uid()
+  ;(p.categories??=[]).push({id,name})
+  p['event_'+id]=form.querySelector('[data-k=categoryColor]').value
+  dialog.close();changed();toast('Category added')
+ }
 }

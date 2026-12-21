@@ -48,7 +48,7 @@ function applyDesign(){
  for(const id of targets()){
   if(id===m)continue
   const dest=p.pages[id],remaining=[...dest.layers]
-  for(const key of [...customInk,...Object.keys(eventColors).map(v=>"event"+v)])delete dest[key]
+  for(const key of [...customInk,...categoryNames().map(categoryKey)])delete dest[key]
   Object.assign(dest,clone(design))
   dest.layers=layers.map(original=>{
    const index=remaining.findIndex(x=>x.kind===original.kind)
@@ -140,11 +140,11 @@ function ui(reset=false){
   html+=field(label,'s.'+key,s[key]||fallback,'color')
  }
  html+=head('Event colors')
- for(const [kind,defaultColor] of Object.entries(eventColors))html+=field(kind,'s.event'+kind,s['event'+kind]||defaultColor,'color')
+ html+=categoryFields(false)
  html+=head('Typography')+S('Heading','titleFont',fonts)+S('Calendar','font',fonts)+S('Date size %','dateSize','number',40,160)+S('Weekday size %','weekSize','number',40,160)+S('Bold dates','bold','checkbox')+head('Grid')+S('Line · 0.1 mm','stroke','range',0,10)+S('Cell gap %','gap','range',0,35)+S('Writing space','planner','checkbox')
  }
  if(tab==='Dates'){
- html+=head('Weekdays')+S('Monday first','monday','checkbox')+S('Weekdays','format',['Full','Short','Two','One','Upper','Lower','Filipino','Custom'])+(s.format==='Custom'?S('Sun to Sat','labels','area'):'')+row(btn('Copy weekdays to all','copyDays'))+head('Project events')+F('Philippine holidays','ph','checkbox')+'<small>2027 follows Proclamation 1427. Other years use recurring dates only. Add separately declared dates such as Eid below. Compact pages mark event dates.</small>'+head('Saved events')+eventList()
+ html+=head('Weekdays')+S('Monday first','monday','checkbox')+S('Weekdays','format',['Full','Short','Two','One','Upper','Lower','Filipino','Custom'])+(s.format==='Custom'?S('Sun to Sat','labels','area'):'')+row(btn('Copy weekdays to all','copyDays'))+head('Project events')+F('Philippine holidays','ph','checkbox')+'<small>2027 follows Proclamation 1427. Other years use recurring dates only. Add separately declared dates such as Eid below. Compact pages mark event dates.</small>'+head('Categories & colors')+categoryFields(true)+head('Saved events')+eventList()
  }
  if(tab==='Photo'){
  html+=row(btn('Choose photo','upload')+btn('Browse Files','browse')+btn('Distribute photos','multi'))+'<small>Multiple photos fill consecutive pages starting here. Drag the image to crop within its frame.</small>'
@@ -163,6 +163,12 @@ function ui(reset=false){
  for(let [k,label] of Object.entries({x:'Left',y:'Top',w:'Width',h:'Height'}))html+=L(label+' %',k,'number',k==='x'||k==='y'?-100:1,200)
  html+=L('Rotation °','angle','range',-180,180)+L('Opacity','opacity','range')+row(btn('Copy layer to all','copyLayer'))
  }}
+ if(l&&['Photo','Layers'].includes(tab)){
+  html+=head('Shadow')+field('Color','l.shadowColor',l.shadowColor||'#102d49','color')
+  for(const [label,k,value,min,max] of [['Opacity %','shadow',0,0,100],['Blur · mm','shadowBlur',3,0,15],['Horizontal · mm','shadowX',1,-15,15],['Vertical · mm','shadowY',2,-15,15]]){
+   html+=field(label+' <output>'+(l[k]??value)+'</output>','l.'+k,l[k]??value,'range',min,max)
+  }
+ }
  panel.innerHTML=groups(html)
  prepare(panel)
  const completed=copied.get(tab==='Dates'?page():item())
@@ -186,6 +192,13 @@ function update(e){
  if(e.type==='input'&&el.type==='number')return
  if(e.type==='change'&&['range','color','text','textarea'].includes(el.type))return
  if(el.dataset.edit!=='1'){remember();if(['range','textarea','text','color'].includes(el.type))el.dataset.edit='1'}
+ if(group==='category'){
+  p[key]=v
+  for(const s of p.pages)delete s[key]
+  changed();return
+ }
+ const out=el.parentElement.querySelector('output')
+ if(out)out.value=v
  let list=group==='p'?[p]:group==='l'?(['text','panX','panY','zoom','turn'].includes(key)?[item()]:matchingLayers()):targets().map(i=>p.pages[i])
  if(el.type==='number')el.defaultValue=el.value
  for(let obj of list){
@@ -232,7 +245,7 @@ function download(blob,name){
 }
 async function projects(){
  let list=await request('getAll')
- modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.6</small>')
+ modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.6.1</small>')
 }
 async function switchTo(project){
  if(!await save())return
@@ -247,6 +260,7 @@ function importProject(){
  for(let l of [...s.layers,{src:s.stash}])if(l.src&&!/^data:image\/(png|jpeg|webp);base64,/.test(l.src))throw Error('Invalid image')
  }
  if(a.events.some(e=>typeof e.date!=='string'||(e.endDate!=null&&(typeof e.endDate!=='string'||e.endDate<e.date)))||a.pages.some(s=>s.layers.some(l=>typeof l.text!=='string'||typeof l.kind!=='string')))throw Error('Invalid content')
+ if(a.categories!=null&&(!Array.isArray(a.categories)||a.categories.some(c=>typeof c?.name!=='string'||!c.name.trim()||!/^[-a-z0-9]+$/i.test(c.id)||Object.hasOwn(eventColors,c.name))))throw Error('Invalid categories')
  a.id=uid();await switchTo(a)
  })
 }
@@ -284,6 +298,7 @@ async function build(){
 async function action(key){
  let [op,arg]=key.split(':'),i=Number(arg),s=page(),l=item(),a=s.layers
  switch(op){
+ case 'newCategory':return newCategory()
  case 'addEvent':return editEvent(-1)
  case 'editEvent':return editEvent(i)
  case 'event':
@@ -304,7 +319,7 @@ async function action(key){
  let name=await ask('Theme name','text')
  if(name){let {bg,ink,sun,sat,accent,line,font,titleFont,bold,dateSize,weekSize,gap,stroke}=s
  const style={bg,ink,sun,sat,accent,line,font,titleFont,bold,dateSize,weekSize,gap,stroke}
- for(const key of [...customInk,...Object.keys(eventColors).map(v=>'event'+v)])style[key]=s[key]||null
+ for(const key of [...customInk,...categoryNames().map(categoryKey)])style[key]=s[key]||null
  localStorage.themes=JSON.stringify([...themes(),{name,style}])}
  return ui()
  }

@@ -1,4 +1,4 @@
-# CalenDraft 2.6
+# CalenDraft 2.6.1
 
 An offline-capable calendar designer. Serve the repository root over HTTPS (GitHub Pages) or run `python -m http.server` on localhost. No build, account or API key required.
 
@@ -68,3 +68,13 @@ Use Layout → Page setup → Pages → Bi-annual for January–June and July–
 Style → Custom colors separates month and year, weekday names and dates, Saturday and Sunday names and dates, default text, paper and grid. Event colors override ordinary dates. Keep the {year} token in a custom title to give the year its own color. Individual text elements can still be colored in Layers.
 
 Numeric fields use scrollable in-app lists bounded by each field's minimum and maximum. Deploy all root files together. Updated index.html, style.css, app.js, render.js, controls.js, photos.js, heif-worker.js, sw.js and README.md. No migration or Firestore changes.
+
+## Version 2.6.1
+
+Pinch with two fingers in full-screen preview to zoom from 1× to 5×. Drag to pan when enlarged. Pinch back to 1× to swipe between pages. Tapping and double-tapping do not zoom. Changing pages resets the view.
+
+Dates → Categories & colors sets project-wide defaults, including Philippine holidays. Changing a project color resets that category’s page-specific colors. Use Style → Event colors for page-specific exceptions. Add category saves a named color in this project. Enable Custom color in an event to override the category for that event.
+
+Select a layer in Layers or a photo in Photo, then open Shadow. Raise opacity above zero and adjust color, blur and horizontal or vertical offset. Shadow distances are in millimeters and carry through to exports. Existing projects start with shadows off.
+
+Deploy the root files together. Updated index.html, app.js, controls.js, render.js, style.css, sw.js, photos.js, heif-worker.js and README.md. No database migration or Firestore changes.
