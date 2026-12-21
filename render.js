@@ -100,15 +100,12 @@ async function render(canvas,m,dpi,selection=-1){
  c.globalAlpha=l.opacity/100
  c.beginPath();c.rect(0,0,a,t);c.clip()
  if(l.kind==='Photo'||l.kind==='Logo'){
- if(l.src){
- let img=await picture(l.src),rad=(l.turn||0)*Math.PI/180
- let cos=Math.abs(Math.cos(rad)),sin=Math.abs(Math.sin(rad))
- let z=l.zoom/100*(l.kind==='Logo'?Math.min(a/img.width,t/img.height):Math.max((a*cos+t*sin)/img.width,(a*sin+t*cos)/img.height))
- let iw=img.width*z,ih=img.height*z
- c.save();c.translate(a/2+l.panX*a/100,t/2+l.panY*t/100);c.rotate(rad)
- c.drawImage(img,-iw/2,-ih/2,iw,ih);c.restore()
- }else landscape(c,a,t)
- c.fillStyle=l.tint;c.globalAlpha*=l.overlay/100;c.fillRect(0,0,a,t)
+ const img=l.src?await picture(l.src):null
+ if(l.kind==='Photo'&&l.overlay>0&&['Liquid Glass','Frosted Glass'].includes(l.effect))glass(c,img,l,a,t,scale)
+ else{
+  drawPhoto(c,img,l,a,t)
+  c.fillStyle=l.tint;c.globalAlpha*=l.overlay/100;c.fillRect(0,0,a,t)
+ }
  }else if(l.kind==='Calendar'){
  let count=p.count,cols=count===12?(a>t?4:3):count===3&&a>t?3:1
  let aw=a/cols,ah=t/(count/cols)
@@ -141,4 +138,91 @@ async function render(canvas,m,dpi,selection=-1){
  c.moveTo(x,y+v*(p.bleed+1));c.lineTo(x,y+v*(p.bleed+4));c.stroke()
  }}
  return canvas
+}
+
+// Project the frame onto the image axes. Pan only within the surplus on each axis.
+const photoSizes=new WeakMap()
+function placement(l,w,h,a,t){
+ const angle=(l.turn||0)*Math.PI/180,co=Math.cos(angle),si=Math.sin(angle)
+ const needX=a*Math.abs(co)+t*Math.abs(si),needY=a*Math.abs(si)+t*Math.abs(co)
+ const zoom=Math.max(1,l.zoom/100)
+ const z=zoom*Math.max((needX+.18)/w,(needY+.18)/h)
+ const bound=(n,room)=>Math.max(-room,Math.min(room,n))
+ const x=l.panX*a/100,y=l.panY*t/100
+ const u=bound(x*co+y*si,Math.max(0,(w*z-needX-.18)/2))
+ const v=bound(y*co-x*si,Math.max(0,(h*z-needY-.18)/2))
+ return {x:u*co-v*si,y:u*si+v*co,angle,w:w*z,h:h*z}
+}
+function limitCrop(l){
+ const size=photoSizes.get(l)
+ if(!size||size.src!==l.src)return
+ const [,,a,t]=rect(l),pos=placement(l,size.w,size.h,a,t)
+ l.panX=pos.x*100/a;l.panY=pos.y*100/t
+}
+function drawPhoto(c,img,l,a,t){
+ c.save()
+ if(!img)landscape(c,a,t)
+ else if(l.kind==='Logo'){
+  const z=l.zoom/100*Math.min(a/img.width,t/img.height)
+  c.translate(a/2+l.panX*a/100,t/2+l.panY*t/100);c.rotate((l.turn||0)*Math.PI/180)
+  c.drawImage(img,-img.width*z/2,-img.height*z/2,img.width*z,img.height*z)
+ }else{
+  photoSizes.set(l,{src:l.src,w:img.width,h:img.height})
+  const pos=placement(l,img.width,img.height,a,t)
+  c.translate(a/2+pos.x,t/2+pos.y);c.rotate(pos.angle)
+  c.drawImage(img,-pos.w/2,-pos.h/2,pos.w,pos.h)
+ }
+ c.restore()
+}
+function glass(c,img,l,a,t,scale){
+ const k=l.overlay/100,frost=l.effect==='Frosted Glass'
+ const temp=document.createElement('canvas')
+ const density=frost?Math.min(scale,1.6/k,1200/Math.max(a,t)):Math.min(scale,2400/Math.max(a,t))
+ const w=temp.width=Math.max(2,Math.round(a*density)),h=temp.height=Math.max(2,Math.round(t*density))
+ const g=temp.getContext('2d',{willReadFrequently:true})
+ g.scale(w/a,h/t)
+ drawPhoto(g,img,l,a,t)
+ if(frost){
+  // Two box passes per axis give a soft blur even on browsers without canvas filters.
+  const frame=g.getImageData(0,0,w,h),pixels=frame.data,scratch=new Uint8ClampedArray(pixels.length)
+  const r=Math.max(1,Math.round(Math.min(w,h)*.04*k))
+  function pass(src,dst,lines,len,step,stride){
+   for(let line=0;line<lines;line++)for(let ch=0;ch<4;ch++){
+    const start=line*stride+ch
+    let sum=src[start]*(r+1)
+    for(let j=1;j<=r;j++)sum+=src[start+step*Math.min(len-1,j)]
+    for(let j=0;j<len;j++){
+     dst[start+j*step]=sum/(2*r+1)
+     sum+=src[start+step*Math.min(len-1,j+r+1)]-src[start+step*Math.max(0,j-r)]
+    }
+   }
+  }
+  for(let i=0;i<2;i++){pass(pixels,scratch,h,w,4,w*4);pass(scratch,pixels,w,h,w*4,4)}
+  g.putImageData(frame,0,0)
+ }else{
+  // Refract the perimeter toward the centre, leaving the central detail sharp.
+  const rim=Math.min(w,h)*.135
+  const frame=g.getImageData(0,0,w,h),src=frame.data.slice()
+  const offset=d=>d<rim?k*rim*.27*(1-d/rim)**2:0
+  for(let y=0;y<h;y++){
+   const sy=Math.round(y+offset(y)-offset(h-1-y))
+   for(let x=0;x<w;x++){
+    if(sy===y&&x>=rim&&x<w-rim)continue
+    const sx=Math.round(x+offset(x)-offset(w-1-x))
+    const from=4*(sy*w+sx),to=4*(y*w+x)
+    for(let ch=0;ch<4;ch++)frame.data[to+ch]=src[from+ch]
+   }
+  }
+  g.putImageData(frame,0,0)
+ }
+ c.save();c.imageSmoothingQuality='high';c.drawImage(temp,0,0,a,t);temp.width=temp.height=1
+ c.globalAlpha*=k
+ c.save();c.globalAlpha*=frost?.24:.12;c.fillStyle=l.tint;c.fillRect(0,0,a,t);c.restore()
+ const sheen=c.createLinearGradient(0,0,a,t)
+ for(const [at,alpha] of (frost?[[0,.58],[1,.29]]:[[0,.75],[.21,.08],[.36,.3],[.39,.04],[.8,.02],[1,.6]]))sheen.addColorStop(at,'rgba(255,255,255,'+alpha+')')
+ c.fillStyle=sheen;c.fillRect(0,0,a,t)
+ if(!frost){
+  c.strokeStyle='rgba(255,255,255,.85)';c.lineWidth=Math.min(a,t)*.012;c.strokeRect(0,0,a,t)
+ }
+ c.restore()
 }

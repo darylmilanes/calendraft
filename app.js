@@ -32,6 +32,16 @@ let p=fresh(),m=0,sel=-1,tab='Layout',past=[],future=[],scope='Current',picked=[
 const page=()=>p.pages[m],item=()=>page().layers[sel],starts=()=>months.map((_,i)=>i).filter(i=>i%p.count===0)
 const targets=()=>scope==='All'?starts():scope==='Selected'?[...new Set([m,...picked])]:[m]
 // Transfer layout and typography, preserving the destination's own media.
+let applied='',toastTimer
+const copied=new WeakMap()
+function designKey(){
+ return JSON.stringify([p.id,m,p.count,targets(),page()],(k,v)=>['src','stash','zoom','turn','panX','panY'].includes(k)?undefined:v)
+}
+function toast(message){
+ const box=$('#toast')
+ box.textContent=message;box.hidden=false;clearTimeout(toastTimer)
+ toastTimer=setTimeout(()=>{box.hidden=true},2600)
+}
 function applyDesign(){
  const source=page()
  const {layers,stash,...design}=source
@@ -59,6 +69,10 @@ function applyDesign(){
    else if(!['Title','Calendar'].includes(extra.kind))dest.layers.push(extra)
   }
  }
+}
+function confirmDesign(){
+ applied=designKey()
+ toast(scope==='All'?'Design applied to all pages':'Design applied to '+targets().length+' pages')
 }
 function matchingLayers(){
  const current=item(),n=page().layers.slice(0,sel).filter(v=>v.kind===current.kind).length
@@ -110,7 +124,7 @@ function ui(reset=false){
  $('nav').innerHTML=tabs.map(t=>'<button data-do="tab:'+t+'" aria-pressed="'+(tab===t)+'" class="'+(tab===t?'active':'')+'">'+icon(t)+t+'</button>').join('')
  let old=panel.scrollTop,s=page(),l=item(),html=''
  if(tab==='Layout'||tab==='Style')html+=head('Apply design to')+field('Pages to update','scope',scope,['Current','Selected','All'])+(scope==='Selected'?row(starts().map(i=>btn(title(i).slice(0,p.count===1?3:12),'pick:'+i,targets().includes(i))).join('')):'')
- if((tab==='Layout'||tab==='Style')&&scope!=='Current')html+=row(btn('Apply current design to '+targets().length+' page'+(targets().length===1?'':'s'),'applyDesign'))+'<small>Photos and crops stay with each page. Undo restores the previous designs.</small>'
+ if((tab==='Layout'||tab==='Style')&&scope!=='Current'&&applied!==designKey())html+=row(btn('Apply current design to '+targets().length+' page'+(targets().length===1?'':'s'),'applyDesign'))+'<small>Photos and crops stay with each page. Undo restores the previous designs.</small>'
  if(tab==='Layout'){
  html=head('Page setup')+F('Year','year','number',1000,9999)+field('Pages','count',({1:'Monthly',3:'Quarterly',12:'Annual'})[p.count],['Monthly','Quarterly','Annual'])+F('Paper','size',Object.keys(sizes))+field('Orientation','orientation',p.horizontal?'Landscape':'Portrait',['Portrait','Landscape'])+head('Templates')+row(layouts.map(t=>btn(t,'layout:'+t,t===s.layout)).join(''))+html+head('Print settings')+F('Margin · mm','margin','number',0,45)+F('Binding edge','edge',['Top','Left'])+F('Binding · mm','binding','number',0,30)+F('Bleed · mm','bleed','number',0,10)+F('Crop marks','marks','checkbox')+'<small>Bleed extends the background. Marks add 5 mm on each side. Print the PDF at actual size.</small>'
  }
@@ -125,7 +139,7 @@ function ui(reset=false){
  }
  if(tab==='Photo'){
  html+=row(btn('Choose photo','upload')+btn('Browse Files','browse')+btn('Distribute photos','multi'))+'<small>Multiple photos fill consecutive pages starting here. Drag the image to crop within its frame.</small>'
- if(l?.kind==='Photo')html+=head('Crop & rotate')+L('Zoom','zoom','range',100,500)+L('Horizontal','panX','range',-200,200)+L('Vertical','panY','range',-200,200)+L('Rotate image °','turn','range',-180,180)+head('Overlay')+L('Overlay','tint','color')+L('Strength','overlay','range')+row(btn('Reset crop','reset')+btn('Photo on all pages','photoAll'))
+ if(l?.kind==='Photo')html+=head('Crop & rotate')+L('Zoom','zoom','range',100,500)+L('Horizontal','panX','range',-200,200)+L('Vertical','panY','range',-200,200)+L('Rotate image °','turn','range',-180,180)+head('Overlay')+field('Effect','l.effect',l.effect||'Regular',['Regular','Liquid Glass','Frosted Glass'])+L('Tint','tint','color')+L('Strength','overlay','range')+row(btn('Reset crop','reset')+btn('Photo on all pages','photoAll'))
  }
  if(tab==='Layers'){
  html+=head('Add a layer')+row(['Photo','Calendar','Title','Text','Quote','Notes','Watermark','Logo','Block','Circle','Star'].map(t=>btn('+ '+t,'add:'+t)).join(''))+head('Your layers')+'<small>Drag to move. Use the corner to resize.</small>'+row(s.layers.map((a,i)=>btn(a.kind,'select:'+i,i===sel)).join(''))
@@ -142,6 +156,8 @@ function ui(reset=false){
  }}
  panel.innerHTML=groups(html)
  prepare(panel)
+ const completed=copied.get(tab==='Dates'?page():item())
+ if(completed)panel.querySelector('[data-do="'+completed+'"]')?.remove()
  panel.scrollTop=reset?0:old
  preview()
 }
@@ -162,13 +178,27 @@ function update(e){
  if(el.dataset.edit!=='1'){remember();if(['range','textarea','text','color'].includes(el.type))el.dataset.edit='1'}
  let list=group==='p'?[p]:group==='l'?(['text','panX','panY','zoom','turn'].includes(key)?[item()]:matchingLayers()):targets().map(i=>p.pages[i])
  if(el.type==='number')el.defaultValue=el.value
- for(let obj of list)obj[key]=v==='Inherit'?'':v
+ for(let obj of list){
+  obj[key]=v==='Inherit'?'':v
+  if(key==='effect'&&v!=='Regular'&&!obj.overlay)obj.overlay=55
+  if(group==='l'&&obj.kind==='Photo')limitCrop(obj)
+ }
+ if(group==='l'||group==='s'){
+  const target=group==='l'?item():page()
+  if(copied.delete(target)&&el.type!=='select-one'){
+   const key=group==='s'?'copyDays':tab==='Photo'?'photoAll':'copyLayer'
+   const labels={copyDays:'Copy weekdays to all',photoAll:'Photo on all pages',copyLayer:'Copy layer to all'}
+   const row=panel.querySelector(group==='s'?'details[data-fold="Weekdays"] .row':tab==='Photo'?'details[data-fold="Overlay"] .row':'details[data-fold="Position & size"] .row')
+   if(row&&!row.querySelector('[data-do="'+key+'"]'))row.insertAdjacentHTML('beforeend',btn(labels[key],key))
+  }
+ }
+ if(group==='l'&&item().kind==='Photo')syncCrop()
  changed(el.type==='select-one')
 }
 panel.oninput=e=>{if(e.target.type!=='select-one')update(e)}
 panel.onchange=e=>{
  let k=e.target.dataset.k
- if(k==='scope'){scope=e.target.value;if(scope==='All'){remember();applyDesign();changed()}else ui()}
+ if(k==='scope'){scope=e.target.value;if(scope==='All'){remember();applyDesign();confirmDesign();changed()}else ui()}
  else if(k==='orientation'){remember();p.horizontal=e.target.value==='Landscape';changed()}
  else if(k==='count'){remember();p.count={Monthly:1,Quarterly:3,Annual:12}[e.target.value];picked=[];m-=m%p.count;sel=-1;changed()}
  else if(['select-one','number'].includes(e.target.type))update(e)
@@ -189,7 +219,7 @@ function download(blob,name){
 }
 async function projects(){
  let list=await request('getAll')
- modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.4</small>')
+ modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.5</small>')
 }
 async function switchTo(project){
  if(!await save())return
@@ -245,7 +275,7 @@ async function action(key){
  case 'event':
   if(!await ask('Delete '+p.events[i].name+'?','confirm'))return
   remember();p.events.splice(i,1);changed();return
- case 'applyDesign':remember();applyDesign();changed();return
+ case 'applyDesign':remember();applyDesign();confirmDesign();changed();return
  case 'preview':return openProof()
  case 'go':return go(i)
  case 'next':return go((m+p.count)%12)
@@ -298,6 +328,11 @@ async function action(key){
  case 'duplicate':sel=a.push({...l,x:l.x+3,y:l.y+3})-1;break
  case 'copyLayer':for(let j of starts())if(j!==m)p.pages[j].layers.push(clone(l));break
  }
+ if(['copyDays','photoAll','copyLayer'].includes(op)){
+  copied.set(op==='copyDays'?s:l,op)
+  toast(({copyDays:'Weekdays',photoAll:'Photo',copyLayer:'Layer'})[op]+' applied to all pages')
+ }
+ if(op==='reset')copied.delete(l)
  changed()
 }
 document.addEventListener('click',e=>{
@@ -307,6 +342,12 @@ document.addEventListener('click',e=>{
 function pos(e){
  let r=paper.getBoundingClientRect(),{W,H,x,y,cw,ch}=dims()
  return [((e.clientX-r.left)*W/r.width-x)*100/cw,((e.clientY-r.top)*H/r.height-y)*100/ch]
+}
+function syncCrop(){
+ for(const k of ['panX','panY']){
+  const slider=panel.querySelector('[data-k="l.'+k+'"]')
+  if(slider)slider.value=item()[k]
+ }
 }
 paper.onpointerdown=e=>{
  if(busy)return
@@ -318,6 +359,7 @@ paper.onpointerdown=e=>{
  }
  if(!l)return ui()
  if(tab!=='Photo'||l.kind!=='Photo'){tab='Layers';foldState.Layers='Edit layer'}
+ if(l.kind==='Photo')limitCrop(l)
  drag={x,y,l:clone(l),resize};paper.setPointerCapture(e.pointerId);ui()
 }
 paper.onpointermove=e=>{
@@ -326,10 +368,12 @@ paper.onpointermove=e=>{
  if(!drag.dirty){remember();drag.dirty=true}
  let clamp=(v,min=-100)=>Math.min(200,Math.max(min,Math.round(v)))
  Object.assign(item(),drag.resize?{w:clamp(l.w+dx,2),h:clamp(l.h+dy,2)}:tab==='Photo'?{panX:clamp(l.panX+dx*100/l.w,-200),panY:clamp(l.panY+dy*100/l.h,-200)}:{x:clamp(l.x+dx),y:clamp(l.y+dy)})
+ if(tab==='Photo'&&!drag.resize){limitCrop(item());syncCrop()}
  preview()
 }
 paper.onlostpointercapture=()=>{
  if(drag?.dirty){
+  copied.delete(item())
   if(tab==='Layers'||drag.resize){
    const {x,y,w,h}=item()
    for(const l of matchingLayers())Object.assign(l,{x,y,w,h})
@@ -340,7 +384,7 @@ paper.onlostpointercapture=()=>{
 }
 function historyStep(from,to){
  if(!from.length)return
- to.push(p);p=from.pop();m-=m%p.count;picked=[];sel=-1;changed()
+ applied="";to.push(p);p=from.pop();m-=m%p.count;picked=[];sel=-1;changed()
 }
 $('#undo').onclick=()=>historyStep(past,future)
 $('#redo').onclick=()=>historyStep(future,past)

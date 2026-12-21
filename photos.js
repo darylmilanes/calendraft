@@ -15,7 +15,7 @@ function readPhoto(blob,asURL=false){
  }),30000,()=>r.abort())
 }
 async function heifFrame(file){
- const worker=new Worker('heif-worker.js?v=2.4')
+ const worker=new Worker('heif-worker.js?v=2.5')
  try{
   const data=await timed(new Promise((resolve,reject)=>{
    worker.onmessage=e=>e.data?resolve(e.data):reject(Error('format'))
@@ -84,10 +84,10 @@ async function preparePhoto(file){
 function placePhoto(mode,id,src){
  const layers=p.pages[id].layers
  if(mode==='Logo'){sel=layers.push({...layer('Logo',75,5,20,15),src})-1;return}
- if(mode==='replace'){item().src=src;return}
+ if(mode==='replace'){copied.delete(item());item().src=src;return}
  let a=id===m&&item()?.kind==='Photo'?item():layers.find(l=>l.kind==='Photo')
  if(!a){a=layer('Photo',5,5,50,32);layers.push(a)}
- Object.assign(a,{src,zoom:100,panX:0,panY:0,turn:0})
+ copied.delete(a);Object.assign(a,{src,zoom:100,panX:0,panY:0,turn:0})
  if(id===m)sel=layers.indexOf(a)
 }
 function upload(mode,browse=false,ids=starts().filter(i=>i>=m)){

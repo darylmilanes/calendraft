@@ -1,4 +1,4 @@
-# CalenDraft 2.4
+# CalenDraft 2.5
 
 An offline-capable calendar designer. Serve the repository root over HTTPS (GitHub Pages) or run `python -m http.server` on localhost. No build, account or API key required.
 
@@ -54,3 +54,9 @@ Events include the start and end dates. Selecting the start initially fills both
 The expand icon beside the page arrows opens a clean preview. Swipe or use the arrows to browse. The page rotates when the paper and screen orientations differ. Where browser fullscreen is unavailable, the preview fills the app viewport.
 
 Deploy all files at the repository root. Updated index.html, app.js, controls.js, render.js, style.css, sw.js, photos.js, heif-worker.js and README.md. No database migration or Firestore changes.
+
+## Version 2.5
+
+Applying a design shows a short confirmation and hides the completed action. Photo crops stay inside the frame when panning, zooming and rotating. Photo → Overlay offers Regular, Liquid Glass and Frosted Glass. Adjust Tint and Strength to customize them. Existing designs default to Regular. Glass effects are rendered locally in previews and exports.
+
+Deploy the complete root folder together. Updated index.html, app.js, controls.js, render.js, photos.js, heif-worker.js, style.css, sw.js and README.md. No migration or Firestore changes.
