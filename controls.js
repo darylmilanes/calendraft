@@ -1,4 +1,6 @@
 const paths={
+ edit:'M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z',
+ trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7',
  menu:'M3 6h18M3 12h18M3 18h18',undo:'M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2',
  redo:'M15 5l6 6-6 6M20 11H10a6 6 0 0 0-6 6v2',close:'M6 6l12 12M6 18 18 6',
  Layout:'M3 3h18v18H3zM3 10h18M10 10v11',Photo:'M3 4h18v16H3zM3 17l5-5 4 4 4-6 5 7M8 8h.2',
@@ -11,14 +13,14 @@ const paths={
  help:'M12 21a9 9 0 1 1 0-18 9 9 0 1 1 0 18M12 11v5M12 8h.1'
 }
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
-const foldState={}
+const foldState={Layout:'Page setup',Style:'Palette',Dates:'Saved events',Photo:'Crop & rotate',Layers:'Your layers'}
 function groups(html){
  const chunks=html.split(/<h3>(.*?)<\/h3>/g)
  let out=chunks.shift()
  while(chunks.length){
-  const name=chunks.shift(),content=chunks.shift(),key=tab+name
-  const expanded=foldState[key]??['Page setup','Palette','Weekdays','Crop & rotate','Your layers','Edit layer'].includes(name)
-  out+='<details data-fold="'+key+'" '+(expanded?'open':'')+'><summary>'+name+icon('down')+'</summary><div class="fields">'+content+'</div></details>'
+  const name=chunks.shift(),content=chunks.shift()
+  const expanded=foldState[tab]===name
+  out+='<details name="tool" data-fold="'+name+'" '+(expanded?'open':'')+'><summary>'+name+icon('down')+'</summary><div class="fields">'+content+'</div></details>'
  }
  return out
 }
@@ -29,7 +31,7 @@ function prepare(root){
   b.type='button';b.className='picker';b.setAttribute('aria-haspopup','dialog')
   el.after(b)
   function paint(){
-   let value=el.type==='date'?pretty(el.value):el.value
+   let value=el.type==='date'?(el.value?pretty(el.value):'Choose date'):el.value
    b.setAttribute('aria-label',label+', '+value)
    b.innerHTML=(el.type==='color'?'<i style="background:'+el.value+'"></i>':'')+'<em>'+esc(value)+'</em>'+icon('down')
   }
@@ -51,12 +53,12 @@ function ask(message,mode='message',value='',options=[]){
  if(pop.open)return Promise.resolve(null)
  return new Promise(resolve=>{
  let result=null
- pop.innerHTML='<h3 id=question>'+esc(message)+'</h3><div id=choices></div><div class=row><button id=cancel type=button>Cancel</button><button class=primary id=accept>OK</button></div>'
- const box=$('#choices'),ok=$('#accept'),cancel=$('#cancel')
+ pop.innerHTML='<h3 id=question>'+esc(message)+'</h3><div id=choices></div><div class=row><button class=primary id=accept>OK</button></div>'
+ const box=$('#choices'),ok=$('#accept')
  const finish=v=>{result=v;pop.close()}
- cancel.onclick=()=>finish(null)
+
  ok.onclick=()=>finish(true)
- if(mode==='message')cancel.hidden=true
+ if(mode==='confirm')ok.textContent='Confirm'
  if(mode==='options'){
   ok.hidden=true
   options.forEach(v=>{
@@ -88,9 +90,11 @@ function ask(message,mode='message',value='',options=[]){
  }
  if(mode==='date'){
   ok.hidden=true
-  let [year,month]=value.split('-').map(Number);month--
+  let [year,month]=(value||p.year+'-'+pad(m+1)+'-01').split('-').map(Number);month--
   function draw(){
-   box.innerHTML='<div class=row><button aria-label="Previous month">'+icon('prev')+'</button>'+months[month]+' '+year+'<button aria-label="Next month">'+icon('next')+'</button></div><div class=days></div>'
+   box.innerHTML='<div class=row><button aria-label="Previous month">'+icon('prev')+'</button>'+months[month]+' <input aria-label="Year" type=number min=1000 max=9999 value="'+year+'"><button aria-label="Next month">'+icon('next')+'</button></div><div class=days></div>'
+   const yr=box.querySelector('input')
+   yr.oninput=()=>{if(yr.value.length===4&&yr.validity.valid){year=+yr.value;draw()}}
    box.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
     let date=new Date(year,month+(i?1:-1),1)
     if(date.getFullYear()<1000||date.getFullYear()>9999)return
@@ -113,7 +117,7 @@ function ask(message,mode='message',value='',options=[]){
 }
 function menuOpen(){
  let drawer=$('#drawer')
- drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.1</small>'
+ drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.2</small>'
  drawer.onclick=async e=>{
   let k=e.target.closest('button')?.dataset.menu
   drawer.close()
@@ -122,16 +126,8 @@ function menuOpen(){
    if(k==='Layout'){await save();await projects()}
    else if(k==='backup'){modal('');await action(k)}
    else if(k==='help')modal(head('Getting started')+'<p>Choose the page size and orientation in Layout. Open Templates to style a page. Drag a layer to move it, or use Photo to crop.</p><p>Use Safari’s Share menu or your browser menu to add CalenDraft to your Home Screen. Open online once for offline use.</p><p>Projects stay on this device. Export a project backup before clearing site data.</p>')
-   else if(k==='refresh'){
-    if(!await save())return
-    const reg=await navigator.serviceWorker?.getRegistration()
-    if(reg)await reg.update()
-    const worker=reg?.installing||reg?.waiting
-    if(worker)await new Promise(done=>{navigator.serviceWorker.addEventListener('controllerchange',done,{once:true});setTimeout(done,5000)})
-    const res=await fetch('./index.html?refresh='+Date.now(),{cache:'no-store'})
-    if(!res.ok)throw Error('Refresh failed. Check your connection.')
-    location.reload()
-   }else await action(k)
+   else if(k==='refresh')await hardRefresh()
+   else await action(k)
   }catch(err){ask(err.message)}
  }
  drawer.showModal()
@@ -139,3 +135,88 @@ function menuOpen(){
 for(let event of ['gesturestart','gesturechange','gestureend'])document.addEventListener(event,e=>e.preventDefault(),{passive:false})
 document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false})
 document.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false})
+
+function eventList(){
+ const rows=p.events.map((e,i)=>({e,i})).sort((a,b)=>a.e.date.slice(5).localeCompare(b.e.date.slice(5)))
+ return '<div class="records"><button data-do="addEvent" class="primary">Add event</button>'+rows.map(({e,i})=>
+  '<div class="record"><i style="background:'+eventInk(e)+'"></i><div><strong>'+esc(e.name)+'</strong><small>'+esc(category(e)+' · '+pretty(e.date)+(e.repeat?' · Yearly':''))+'</small></div>'+
+  '<button aria-label="Edit '+esc(e.name)+'" data-do="editEvent:'+i+'">'+icon('edit')+'</button>'+
+  '<button aria-label="Delete '+esc(e.name)+'" data-do="event:'+i+'">'+icon('trash')+'</button></div>').join('')+'</div>'
+}
+function editEvent(i){
+ const old=p.events[i]||{type:'Birthday',name:'',date:'',repeat:true}
+ modal(head(i<0?'Add event':'Edit event')+'<form id="entryForm" novalidate>'+
+ field('Type','type',category(old),Object.keys(eventColors))+field('Repeat yearly','repeat',old.repeat,'checkbox')+
+ field('Name','name',old.name)+'<label>Date<input type="date" value="'+esc(old.date)+'" id="eventDate"></label>'+
+ '<small id="eventHint"></small><small role="alert" id="error"></small><button class="primary">Save event</button></form>')
+ const form=$('#entryForm'),fieldFor=k=>form.querySelector('[data-k="'+k+'"]')
+ const type=fieldFor('type'),repeat=fieldFor('repeat'),date=$('#eventDate')
+ const hint=()=>$('#eventHint').textContent=repeat.checked?'Repeats from the selected year. February 29 appears in leap years.':'Appears only in the selected year.'
+ type.onchange=()=>{repeat.checked=festive({type:type.value});hint()}
+ repeat.onchange=hint;hint()
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const name=fieldFor('name').value.trim()
+  if(!name||!date.value){$('#error').textContent='Enter a name and choose a date.';return}
+  const record={name,type:type.value,repeat:repeat.checked,date:date.value}
+  remember()
+  if(i<0)p.events.push(record);else p.events[i]=record
+  const month=Number(record.date.slice(5,7))-1
+  m=month-month%p.count;sel=-1;foldState.Dates='Saved events'
+  dialog.close();changed()
+ }
+}
+
+async function hardRefresh(){
+ if(busy)return
+ busy=true
+ const veil=document.createElement('div')
+ veil.className='refreshing';veil.setAttribute('role','status')
+ veil.innerHTML='<div><img src="icon-192.png" alt="">Refreshing…</div>'
+ document.body.append(veil)
+ try{
+  if(!await save())return
+  const reg=await navigator.serviceWorker?.getRegistration()
+  if(reg){
+   await reg.update()
+   const worker=reg.installing||reg.waiting
+   if(worker)await new Promise((resolve,reject)=>{
+    const check=()=>{
+     if(worker.state==='activated'){clearTimeout(limit);resolve()}
+     if(worker.state==='redundant'){clearTimeout(limit);reject()}
+    }
+    const limit=setTimeout(reject,15000)
+    worker.addEventListener('statechange',check);check()
+   })
+  }
+  const stamp=Date.now()
+  async function fresh(url){
+   const target=new URL(url,location.href)
+   target.searchParams.set('refresh',stamp)
+   const response=await fetch(target,{cache:'no-store'})
+   if(!response.ok)throw Error()
+   return response
+  }
+  const html=await fresh('./index.html')
+  const doc=new DOMParser().parseFromString(await html.clone().text(),'text/html')
+  const links=[...doc.querySelectorAll('script[src],link[rel="stylesheet"],link[rel="manifest"],link[rel="icon"],link[rel="apple-touch-icon"]')].map(el=>el.getAttribute('src')||el.getAttribute('href'))
+  const release=doc.querySelector('header small')?.textContent
+  if(!/^v[0-9]+(\.[0-9]+)+$/.test(release)||!links.length)throw Error()
+  if(reg&&reg.active){
+   const files=await Promise.all(links.map(fresh))
+   const cache=await caches.open('calendraft-'+release.slice(1))
+   await Promise.all(links.map((key,j)=>cache.put(key,files[j])))
+   await cache.put('./index.html',html.clone())
+   await cache.put('./',html)
+  }
+  const dest=new URL(location.href)
+  dest.searchParams.set('refresh',stamp)
+  location.replace(dest.href)
+ }catch{
+  ask('Couldn’t refresh. Check your connection and try again.')
+ }finally{busy=false;veil.remove()}
+}
+if(typeof location!=='undefined'){
+ const clean=new URL(location.href)
+ if(clean.searchParams.has('refresh')){clean.searchParams.delete('refresh');history.replaceState(null,'',clean.href)}
+}

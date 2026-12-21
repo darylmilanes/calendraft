@@ -6,7 +6,7 @@ body{height:100dvh;display:flex;flex-direction:column;color:var(--ink);backgroun
 button,input,textarea{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:var(--radius);padding:0 10px;max-width:100%}
 button,summary{cursor:pointer;font-size:13px;font-weight:600;min-height:var(--field);overflow-wrap:anywhere}
 button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:2px solid #2477ca;outline-offset:1px}
+:focus,:focus-visible{outline:none!important;box-shadow:none!important}
 svg{width:20px;height:20px;vertical-align:middle;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 header,nav,#top,.row,.picker,summary,#drawer button{display:flex;align-items:center;gap:8px}
 header{flex:none;height:54px;gap:4px;padding:0 12px 0 4px}
@@ -104,3 +104,20 @@ footer button.primary{width:100%;min-height:44px}
 #panel label:has(#date){grid-column:1/-1}
 #choices .row button{padding:0}
 #body a{display:block;overflow-wrap:anywhere;padding:8px}
+.records,#entryForm label:has(#eventDate),#entryForm label:has([data-k=name]),#entryForm small{grid-column:1/-1}
+.records>.primary{width:100%;margin-bottom:5px}
+.record{display:grid;grid-template-columns:10px minmax(0,1fr) 44px 44px;align-items:center;gap:3px;padding:4px 0}
+.record+.record{border-top:1px solid var(--line)}
+.record i{width:8px;height:8px;border:0}
+.record strong,.record small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.record strong{font-size:14px;font-weight:600}
+.record button{border:0;background:transparent;min-height:44px;padding:0}
+.record button:last-child,#error{color:#b42335}
+.record button:active{background:var(--wash)}
+#error:empty,#popup .row:has(#accept[hidden]){display:none}
+#choices .row:has(input){grid-template-columns:36px 1fr 76px 36px;gap:4px;align-items:center}
+#choices .row input{text-align:center;padding:0}
+.refreshing{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#eff4f885;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.refreshing div{display:flex;align-items:center;gap:9px;padding:10px 16px;background:white;border-radius:18px;font-size:13px}
+.refreshing img{width:28px;border-radius:8px}
+@media(prefers-reduced-motion:no-preference){.refreshing img{animation:breathe .9s ease-in-out infinite alternate}@keyframes breathe{to{opacity:.55;transform:scale(.9)}}}

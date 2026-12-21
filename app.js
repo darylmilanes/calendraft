@@ -70,7 +70,6 @@ async function preview(){
 }
 const title=i=>p.count===1?months[i]:p.count===3?'Quarter '+(i/3+1):'Full year'
 function ui(reset=false){
- const draft=$('#event')&&tab==='Dates'&&$('#event').dataset.page===p.id+'-'+m?Array.from($('#event').querySelectorAll('input,select'),v=>v.type==='checkbox'?v.checked:v.value):null
  $('#top').innerHTML='<button aria-label="Previous page" data-do=prev>'+icon('prev')+'</button><strong>'+title(m)+' · '+p.year+' · '+p.size+'</strong><button aria-label="Next page" data-do=next>'+icon('next')+'</button>'
  $('#strip').innerHTML=starts().map(i=>btn(p.count===1?months[i].slice(0,3):p.count===3?'Q'+(1+i/3):title(i),'go:'+i,i===m)).join('')
  const strip=$('#strip'),active=$('#strip .active')
@@ -84,11 +83,11 @@ function ui(reset=false){
  if(tab==='Style'){
  html+=head('Palette')+row(palettes.map((a,i)=>'<button data-do="colors:'+i+'" style="background:'+a[0]+';color:'+a[1]+'">'+['Cali','Fern','Dusk','Rose'][i]+'</button>').join(''))+row(btn('From photo','auto')+btn('Save theme','theme'))+row(themes().map((v,i)=>btn(v.name,'themeLoad:'+i)).join(''))
  html+=head('Custom colors')
- for(let [k,label] of Object.entries({bg:'Paper',ink:'Text',sun:'Sunday',sat:'Saturday',accent:'Events',line:'Grid'}))html+=S(label,k,'color')
+ for(let [k,label] of Object.entries({bg:'Paper',ink:'Text',sun:'Sunday',sat:'Saturday',line:'Grid'}))html+=S(label,k,'color')
  html+=head('Typography')+S('Heading','titleFont',fonts)+S('Calendar','font',fonts)+S('Date size %','dateSize','number',40,160)+S('Weekday size %','weekSize','number',40,160)+S('Bold dates','bold','checkbox')+head('Grid')+S('Line · 0.1 mm','stroke','range',0,10)+S('Cell gap %','gap','range',0,35)+S('Writing space','planner','checkbox')
  }
  if(tab==='Dates'){
- html+=head('Weekdays')+S('Monday first','monday','checkbox')+S('Weekdays','format',['Full','Short','Two','One','Upper','Lower','Filipino','Custom'])+(s.format==='Custom'?S('Sun to Sat','labels','area'):'')+row(btn('Copy weekdays to all','copyDays'))+head('Project events')+F('Philippine holidays','ph','checkbox')+'<small>2027 follows Proclamation 1427. Other years use recurring dates only. Add separately declared dates such as Eid below. Compact pages mark event dates.</small>'+head('Add event')+'<form id=event novalidate>'+field('Type','type','Birthday',['Birthday','Anniversary','Custom'])+field('Name','name','')+'<label>Date<input id=date required type=date value="'+p.year+'-'+pad(m+1)+'-01"></label>'+field('Annual','repeat',true,'checkbox')+'<button>Add event</button></form>'+(p.events.length?head('Saved events'):'')+p.events.map((e,i)=>row(esc(pretty(e.date)+' · '+e.type+' · '+e.name)+btn('×','event:'+i))).join('')
+ html+=head('Weekdays')+S('Monday first','monday','checkbox')+S('Weekdays','format',['Full','Short','Two','One','Upper','Lower','Filipino','Custom'])+(s.format==='Custom'?S('Sun to Sat','labels','area'):'')+row(btn('Copy weekdays to all','copyDays'))+head('Project events')+F('Philippine holidays','ph','checkbox')+'<small>2027 follows Proclamation 1427. Other years use recurring dates only. Add separately declared dates such as Eid below. Compact pages mark event dates.</small>'+head('Saved events')+eventList()
  }
  if(tab==='Photo'){
  html+=row(btn('Choose photo','upload')+btn('Distribute photos','multi'))+'<small>Multiple photos fill consecutive pages starting here. Drag the image to crop within its frame.</small>'
@@ -108,10 +107,6 @@ function ui(reset=false){
  html+=L('Rotation °','angle','range',-180,180)+L('Opacity','opacity','range')+row(btn('Copy layer to all','copyLayer'))
  }}
  panel.innerHTML=groups(html)
- if($('#event')){
-  $('#event').dataset.page=p.id+'-'+m
-  if(draft)$('#event').querySelectorAll('input,select').forEach((v,i)=>{if(v.type==='checkbox')v.checked=draft[i];else v.value=draft[i]})
- }
  prepare(panel)
  panel.scrollTop=reset?0:old
  preview()
@@ -145,12 +140,6 @@ panel.onchange=e=>{
  else if(['select-one','number'].includes(e.target.type))update(e)
 }
 panel.onfocusout=e=>delete e.target.dataset.edit
-panel.onsubmit=e=>{
- e.preventDefault()
- let val=k=>panel.querySelector('[data-k="'+k+'"]'),name=val('name').value.trim()
- if(!name)return ask('Enter an event name.')
- $('#event').reset();remember();p.events.push({type:val('type').value,name,date:$('#date').value,repeat:val('repeat').checked});changed()
-}
 function choose(accept,multiple,fn){
  let input=document.createElement('input');input.type='file';input.accept=accept;input.multiple=multiple
  input.onchange=async()=>{try{if(input.files.length)await fn([...input.files])}catch(err){ask('Could not load file. '+err.message)}}
@@ -192,7 +181,7 @@ function download(blob,name){
 }
 async function projects(){
  let list=await request('getAll')
- modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.1</small>')
+ modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.2</small>')
 }
 async function switchTo(project){
  if(!await save())return
@@ -243,14 +232,19 @@ async function build(){
 async function action(key){
  let [op,arg]=key.split(':'),i=Number(arg),s=page(),l=item(),a=s.layers
  switch(op){
+ case 'addEvent':return editEvent(-1)
+ case 'editEvent':return editEvent(i)
+ case 'event':
+  if(!await ask('Delete '+p.events[i].name+'?','confirm'))return
+  remember();p.events.splice(i,1);changed();return
  case 'go':return go(i)
  case 'next':return go((m+p.count)%12)
  case 'prev':return go((m+12-p.count)%12)
  case 'pick':picked=picked.includes(i)?picked.filter(x=>x!==i):[...picked,i];return ui()
  case 'tab':tab=arg;if(tab==='Photo'&&l?.kind!=='Photo')sel=a.findIndex(x=>x.kind==='Photo');return ui(true)
- case 'select':sel=i;return ui()
+ case 'select':sel=i;foldState.Layers='Edit layer';return ui(true)
  case 'upload':case 'replace':case 'multi':return upload(op)
- case 'add':if(arg==='Logo')return upload('Logo');break
+ case 'add':foldState.Layers='Edit layer';if(arg==='Logo')return upload('Logo');break
  case 'theme':{
  let name=await ask('Theme name','text')
  if(name){let {bg,ink,sun,sat,accent,line,font,titleFont,bold,dateSize,weekSize,gap,stroke}=s
@@ -283,7 +277,7 @@ async function action(key){
  }
  case 'themeLoad':targets().forEach(j=>Object.assign(p.pages[j],themes()[i].style));break
  case 'copyDays':p.pages.forEach(v=>Object.assign(v,{format:s.format,labels:s.labels,monday:s.monday}));break
- case 'event':if(!await ask('Remove this event?','confirm'))return;p.events.splice(i,1);break
+
  case 'reset':Object.assign(l,{turn:0,zoom:100,panX:0,panY:0});break
  case 'photoAll':for(let j of starts())if(j!==m){let ls=p.pages[j].layers,k=ls.findIndex(v=>v.kind==='Photo');if(k<0)ls.unshift(clone(l));else ls[k]=clone(l)}break
  case 'add':sel=a.push(layer(arg,15,35,70,['Photo','Calendar'].includes(arg)?45:15,arg==='Star'?'★':arg==='Title'?'{month}   {year}':arg==='Notes'?'Notes __________________':arg))-1;break
@@ -312,7 +306,7 @@ paper.onpointerdown=e=>{
  l=item()
  }
  if(!l)return ui()
- if(tab!=='Photo'||l.kind!=='Photo')tab='Layers'
+ if(tab!=='Photo'||l.kind!=='Photo'){tab='Layers';foldState.Layers='Edit layer'}
  drag={x,y,l:clone(l),resize};paper.setPointerCapture(e.pointerId);ui()
 }
 paper.onpointermove=e=>{
@@ -336,7 +330,23 @@ $('#close').onclick=()=>dialog.close()
 dialog.oncancel=e=>{if(busy)e.preventDefault()}
 new ResizeObserver(fit).observe($('article'))
 for(let k of ['menu','undo','redo','close'])$('#'+k).innerHTML=icon(k)
-panel.addEventListener('toggle',e=>{if(e.target.dataset.fold)foldState[e.target.dataset.fold]=e.target.open},true)
+panel.addEventListener('toggle',e=>{
+ const el=e.target
+ if(!el.dataset.fold||!el.isConnected)return
+ if(el.open){
+  foldState[tab]=el.dataset.fold
+  for(let other of panel.querySelectorAll('details[open]'))if(other!==el)other.open=false
+ }else if(foldState[tab]===el.dataset.fold)foldState[tab]=''
+},true)
+for(const box of [dialog,$('#popup')]){
+ const outside=e=>{
+  const r=box.getBoundingClientRect()
+  return e.target===box&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)
+ }
+ let started=false
+ box.addEventListener('pointerdown',e=>started=outside(e))
+ box.addEventListener('click',e=>{if(started&&outside(e)&&!busy)box.close();started=false})
+}
 let opening=indexedDB.open('calendraft',1)
 opening.onupgradeneeded=()=>opening.result.createObjectStore('projects',{keyPath:'id'})
 opening.onsuccess=async()=>{
@@ -346,4 +356,4 @@ opening.onsuccess=async()=>{
 }
 opening.onerror=()=>{ui();ask('Device storage unavailable. Export backups before leaving.')}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&db)save()})
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'})

@@ -3,13 +3,17 @@ const weekdays='Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(
 const sizes={A4:[210,297],Letter:[215.9,279.4],Folio:[215.9,330.2]}
 const fixed={101:'New Year',409:'Araw ng Kagitingan',501:'Labor Day',612:'Independence Day',821:'Ninoy Aquino Day',1101:'All Saints',1130:'Bonifacio Day',1208:'Immaculate Conception',1225:'Christmas',1230:'Rizal Day',1231:'Year end'}
 const extra={2027:{206:'Chinese New Year',225:'EDSA (working)',325:'Maundy Thursday',326:'Good Friday',327:'Black Saturday',1102:'All Souls',1224:'Christmas Eve'}}
+const eventColors={Birthday:'#148346',Anniversary:'#148346',PTO:'#1265cc',Holiday:'#cf2828',Celebration:'#987000',Reminder:'#de6200'}
+const category=e=>Object.hasOwn(eventColors,e.type)?e.type:'Celebration'
+const eventInk=e=>eventColors[category(e)]
+const festive=e=>['Birthday','Anniversary'].includes(e.type)
 function events(m,d){
  let k=100*(m+1)+d, list=[]
  if(p.ph){
  let h=fixed[k]||extra[p.year]?.[k]||(m===7&&d>=25&&new Date(p.year,m,d).getDay()===1?'Heroes Day':'')
- if(h)list.push(h)
+ if(h)list.push({type:'Holiday',name:h})
  }
- return list.concat(p.events.filter(e=>e.date.slice(5)===pad(m+1)+'-'+pad(d)&&(e.repeat?+e.date.slice(0,4)<=p.year:+e.date.slice(0,4)===p.year)).map(e=>e.name))
+ return list.concat(p.events.filter(e=>e.date.slice(5)===pad(m+1)+'-'+pad(d)&&(e.repeat?+e.date.slice(0,4)<=p.year:+e.date.slice(0,4)===p.year)))
 }
 const pad=n=>String(n).padStart(2,'0')
 function dims(){
@@ -40,11 +44,22 @@ function grid(c,s,m,w,h,compact){
  let gap=Math.min(row,col)*s.gap/200
  if(s.stroke)c.strokeRect(x+gap,y+gap,col-2*gap,row-2*gap)
  if(d<1||d>days)continue
- let ev=events(m,d),color=ev.length?s.accent:day===0?s.sun:day===6?s.sat:s.ink
+ let ev=events(m,d),color=ev.length?eventInk(ev[0]):day===0?s.sun:day===6?s.sat:s.ink
+ if(ev.some(festive)){
+  c.save();c.translate(x+gap,y+gap)
+  const cw=col-2*gap,ch=row-2*gap,r=Math.min(cw,ch)*.037
+  for(const [u,v,angle,tone] of [[.08,.42,1,'#20a960'],[.75,.12,.4,'#e3a121'],[.89,.25,-.6,'#198d56'],[.86,.47,.7,'#4890e9'],[.32,.09,-.7,'#39ba82']]){
+   c.save();c.translate(cw*u,ch*v);c.rotate(angle);c.fillStyle=tone;c.fillRect(-r/2,-r,r,2*r);c.restore()
+  }
+  c.restore()
+ }
  let planner=s.planner&&!compact
  print(d,x+col*(planner?.22:.5),y+row*(planner?.22:ev.length&&!compact?.32:.5),Math.min(row*.39,col*.29)*s.dateSize/100,color,s.bold)
- if(ev.length&&!compact)ev.slice(0,2).forEach((v,j)=>print(j===1&&ev.length>2?v+' +'+(ev.length-2):v,x+col*.5,y+row*(.64+j*.19),Math.min(row*.16,col*.12),color))
- if(ev.length&&compact){c.fillStyle=color;c.fillRect(x+col*.4,y+row*.84,col*.2,row*.05)}
+ if(ev.length&&!compact)ev.slice(0,2).forEach((v,j)=>print(j===1&&ev.length>2?v.name+' +'+(ev.length-2):v.name,x+col*.5,y+row*(.64+j*.19),Math.min(row*.16,col*.12),eventInk(v)))
+ if(ev.length&&(compact||ev.length>2)){
+  const inks=[...new Set(ev.map(eventInk))]
+  inks.forEach((ink,j)=>{c.fillStyle=ink;c.fillRect(x+col*(.25+j*.5/inks.length),y+row*(compact?.84:.94),col*.5/inks.length,row*.045)})
+ }
  }
 }
 function landscape(c,w,h){
