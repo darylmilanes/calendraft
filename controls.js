@@ -26,7 +26,7 @@ function groups(html){
  return out
 }
 function prepare(root){
- for(let el of root.querySelectorAll('select,input[type=color],input[type=date]')){
+ for(let el of root.querySelectorAll('select,input[type=color],input[type=date],input[type=number]')){
   el.hidden=true
   const b=document.createElement('button'),label=el.parentElement.firstChild.textContent
   b.type='button';b.className='picker';b.setAttribute('aria-haspopup','dialog')
@@ -40,11 +40,12 @@ function prepare(root){
   el.addEventListener('input',paint)
   b.onclick=async()=>{
    let v
-   if(el.type==='select-one')v=await ask(label,'options',el.value,Array.from(el.options,o=>o.value))
+   if(el.type==='number')v=await numberList(label,+el.min,+el.max,+el.value)
+   else if(el.type==='select-one')v=await ask(label,'options',el.value,Array.from(el.options,o=>o.value))
    else v=await ask(label,el.type,el.value||(el.id==='eventEnd'?$('#eventDate').value:''))
    if(v==null||v===el.value)return
    el.value=v;paint()
-   el.dispatchEvent(new Event(el.type==='select-one'?'change':'input',{bubbles:true}))
+   el.dispatchEvent(new Event(['select-one','number'].includes(el.type)?'change':'input',{bubbles:true}))
    if(!b.isConnected)panel.querySelector('[data-k="'+el.dataset.k+'"] + button')?.focus({preventScroll:true})
   }
  }
@@ -94,10 +95,12 @@ function ask(message,mode='message',value='',options=[]){
   ok.hidden=true
   let [year,month]=(value||p.year+'-'+pad(m+1)+'-01').split('-').map(Number);month--
   function draw(){
-   box.innerHTML='<div class=row><button aria-label="Previous month">'+icon('prev')+'</button>'+months[month]+' <input aria-label="Year" type=number min=1000 max=9999 value="'+year+'"><button aria-label="Next month">'+icon('next')+'</button></div><div class=days></div>'
-   const yr=box.querySelector('input')
-   yr.oninput=()=>{if(yr.value.length===4&&yr.validity.valid){year=+yr.value;draw()}}
-   box.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
+   box.innerHTML='<div class=row><button aria-label="Previous month">'+icon('prev')+'</button>'+months[month]+' <button type="button" class="yearPick" aria-label="Year">'+year+'</button><button aria-label="Next month">'+icon('next')+'</button></div><div class=days></div>'
+   box.querySelector('.yearPick').onclick=async()=>{
+    const next=await numberList('Year',1000,9999,year)
+    if(next){year=+next;draw()}
+   }
+   box.querySelectorAll('button:not(.yearPick)').forEach((b,i)=>b.onclick=()=>{
     let date=new Date(year,month+(i?1:-1),1)
     if(date.getFullYear()<1000||date.getFullYear()>9999)return
     year=date.getFullYear();month=date.getMonth();draw()
@@ -119,7 +122,7 @@ function ask(message,mode='message',value='',options=[]){
 }
 function menuOpen(){
  let drawer=$('#drawer')
- drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.5</small>'
+ drawer.innerHTML='<b>Calen<span>Draft</span></b>'+[['new','New calendar'],['Layout','My projects'],['import','Import project'],['backup','Export project'],['help','Help & installation'],['refresh','Refresh app']].map(([k,t])=>'<button data-menu="'+k+'">'+icon(k)+t+'</button>').join('')+'<small>CalenDraft v2.6</small>'
  drawer.onclick=async e=>{
   let k=e.target.closest('button')?.dataset.menu
   drawer.close()
@@ -141,7 +144,7 @@ document.addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:
 function eventList(){
  const rows=p.events.map((e,i)=>({e,i})).sort((a,b)=>a.e.date.slice(5).localeCompare(b.e.date.slice(5)))
  return '<div class="records"><button data-do="addEvent" class="primary">Add event</button>'+rows.map(({e,i})=>
-  '<div class="record"><i style="background:'+eventInk(e)+'"></i><div><strong>'+esc(e.name)+'</strong><small>'+esc(category(e)+' · '+pretty(e.date)+(e.endDate&&e.endDate!==e.date?' – '+pretty(e.endDate):'')+(e.repeat?' · Yearly':''))+'</small></div>'+
+  '<div class="record"><i style="background:'+eventInk(e,page())+'"></i><div><strong>'+esc(e.name)+'</strong><small>'+esc(category(e)+' · '+pretty(e.date)+(e.endDate&&e.endDate!==e.date?' – '+pretty(e.endDate):'')+(e.repeat?' · Yearly':''))+'</small></div>'+
   '<button aria-label="Edit '+esc(e.name)+'" data-do="editEvent:'+i+'">'+icon('edit')+'</button>'+
   '<button aria-label="Delete '+esc(e.name)+'" data-do="event:'+i+'">'+icon('trash')+'</button></div>').join('')+'</div>'
 }
@@ -284,4 +287,54 @@ async function openProof(){
   try{await document.documentElement.requestFullscreen();owns=true}catch{}
  }
  box.showModal();fitProof();observer.observe(box);show(0)
+}
+
+// Reuse a small window of rows even for the full 1000–9999 year range.
+function numberList(label,min,max,current){
+ return new Promise(resolve=>{
+  const modal=document.createElement('dialog')
+  modal.className='numberPicker'
+  modal.setAttribute('aria-label',label)
+  modal.innerHTML='<h3>'+esc(label)+'</h3><div class="numbers" role="listbox" tabindex="0" aria-label="'+esc(label)+'"><div></div></div>'
+  document.body.append(modal)
+  const list=modal.querySelector('.numbers'),items=list.firstChild,height=44
+  items.style.height=(max-min+1)*height+'px'
+  const clamp=n=>Math.max(min,Math.min(max,n))
+  let cursor=clamp(Math.round(current)),answer=null,first=-1
+  const choose=n=>{answer=String(n);modal.close()}
+  function paint(){
+   const start=clamp(min+Math.floor(list.scrollTop/height)-4)
+   if(first===start)return
+   first=start;items.replaceChildren()
+   for(let n=start;n<=Math.min(max,start+20);n++){
+    const option=document.createElement('div')
+    option.id='numeric-'+n;option.textContent=n
+    option.style.top=(n-min)*height+'px'
+    option.setAttribute('role','option')
+    option.setAttribute('aria-selected',n===current)
+    option.setAttribute('aria-posinset',n-min+1)
+    option.setAttribute('aria-setsize',max-min+1)
+    option.classList.toggle('cursor',n===cursor)
+    option.onclick=()=>choose(n)
+    items.append(option)
+   }
+  }
+  function reveal(){
+   list.scrollTop=(cursor-min+.5)*height-list.clientHeight/2
+   first=-1;paint()
+   list.setAttribute('aria-activedescendant','numeric-'+cursor)
+  }
+  list.onscroll=paint
+  list.onkeydown=e=>{
+   if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(cursor);return}
+   const next={ArrowUp:cursor-1,ArrowDown:cursor+1,Home:min,End:max,PageUp:cursor-6,PageDown:cursor+6}[e.key]
+   if(next!=null){e.preventDefault();cursor=clamp(next);reveal()}
+  }
+  modal.onclick=e=>{
+   const r=modal.getBoundingClientRect()
+   if(e.target===modal&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))modal.close()
+  }
+  modal.onclose=()=>{modal.remove();resolve(answer)}
+  modal.showModal();reveal()
+ })
 }

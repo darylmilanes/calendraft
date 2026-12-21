@@ -1,5 +1,5 @@
 // Worker lifetime is one image. Decoding never sends a photo off-device.
-importScripts('heif.js?v=2.5')
+importScripts('heif.js?v=2.6')
 self.onmessage=async({data:file})=>{
  try{
   const api=typeof libheif==='function'?await libheif():libheif

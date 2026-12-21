@@ -1,10 +1,10 @@
-# CalenDraft 2.5
+# CalenDraft 2.6
 
 An offline-capable calendar designer. Serve the repository root over HTTPS (GitHub Pages) or run `python -m http.server` on localhost. No build, account or API key required.
 
 ## Design a calendar
 
-1. Choose a year, page grouping and paper size in Layout. Monthly produces 12 pages, quarterly uses January, April, July and October as the design pages, and annual uses January. Switching back restores the other pages.
+1. Choose a year, page grouping and paper size in Layout. Monthly produces 12 pages, quarterly uses January, April, July and October as the design pages, bi-annual uses January and July, and annual uses January. Switching back restores the other pages.
 2. Choose Current, Selected or All before applying a template or style. Selected always includes the page on screen. Applying a template resets the main calendar and title frames.
 3. In Photo, choose an image or distribute several in selection order starting with the current page. Drag inside the frame to crop. Large images are resized to fit 3900 pixels on the longest edge and 12 megapixels, without upscaling.
 4. Use Dates for events and weekday labels. Custom labels start with Sunday, separated by commas. Monthly cells show up to two labels and a count of remaining events. Quarterly and annual pages highlight dates only.
@@ -60,3 +60,11 @@ Deploy all files at the repository root. Updated index.html, app.js, controls.js
 Applying a design shows a short confirmation and hides the completed action. Photo crops stay inside the frame when panning, zooming and rotating. Photo → Overlay offers Regular, Liquid Glass and Frosted Glass. Adjust Tint and Strength to customize them. Existing designs default to Regular. Glass effects are rendered locally in previews and exports.
 
 Deploy the complete root folder together. Updated index.html, app.js, controls.js, render.js, photos.js, heif-worker.js, style.css, sw.js and README.md. No migration or Firestore changes.
+
+## Version 2.6
+
+Use Layout → Page setup → Pages → Bi-annual for January–June and July–December. Select All pages in Export for a two-page PDF. Annual shows the year without page navigation. The version label is at the bottom of the menu.
+
+Style → Custom colors separates month and year, weekday names and dates, Saturday and Sunday names and dates, default text, paper and grid. Event colors override ordinary dates. Keep the {year} token in a custom title to give the year its own color. Individual text elements can still be colored in Layers.
+
+Numeric fields use scrollable in-app lists bounded by each field's minimum and maximum. Deploy all root files together. Updated index.html, style.css, app.js, render.js, controls.js, photos.js, heif-worker.js, sw.js and README.md. No migration or Firestore changes.

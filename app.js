@@ -48,6 +48,7 @@ function applyDesign(){
  for(const id of targets()){
   if(id===m)continue
   const dest=p.pages[id],remaining=[...dest.layers]
+  for(const key of [...customInk,...Object.keys(eventColors).map(v=>"event"+v)])delete dest[key]
   Object.assign(dest,clone(design))
   dest.layers=layers.map(original=>{
    const index=remaining.findIndex(x=>x.kind===original.kind)
@@ -115,23 +116,31 @@ async function preview(){
  paper.width=c.width;paper.height=c.height;paper.getContext('2d').drawImage(c,0,0);c.width=c.height=1
  }catch(e){if(n===seq)$('#status').textContent='Preview failed'}
 }
-const title=i=>p.count===1?months[i]:p.count===3?'Quarter '+(i/3+1):'Full year'
+const title=i=>p.count===1?months[i]:p.count===3?'Quarter '+(i/3+1):p.count===6?(i?'Jul–Dec':'Jan–Jun'):'Full year'
 function ui(reset=false){
  $('#top').innerHTML='<button class="expand" aria-label="Full-screen preview" data-do="preview">'+icon('expand')+'</button><button aria-label="Previous page" data-do=prev>'+icon('prev')+'</button><strong>'+title(m)+' · '+p.year+' · '+p.size+'</strong><button aria-label="Next page" data-do=next>'+icon('next')+'</button>'
- $('#strip').innerHTML=starts().map(i=>btn(p.count===1?months[i].slice(0,3):p.count===3?'Q'+(1+i/3):title(i),'go:'+i,i===m)).join('')
+ const annual=p.count===12
+ $('#top').querySelectorAll('[data-do=prev],[data-do=next]').forEach(el=>el.hidden=annual)
+ $('#strip').hidden=annual
+ $('#strip').innerHTML=annual?'':starts().map(i=>btn(p.count===1?months[i].slice(0,3):p.count===3?'Q'+(1+i/3):title(i),'go:'+i,i===m)).join('')
  const strip=$('#strip'),active=$('#strip .active')
- strip.scrollLeft=active.offsetLeft-(strip.clientWidth-active.offsetWidth)/2
+ if(active)strip.scrollLeft=active.offsetLeft-(strip.clientWidth-active.offsetWidth)/2
  $('nav').innerHTML=tabs.map(t=>'<button data-do="tab:'+t+'" aria-pressed="'+(tab===t)+'" class="'+(tab===t?'active':'')+'">'+icon(t)+t+'</button>').join('')
  let old=panel.scrollTop,s=page(),l=item(),html=''
- if(tab==='Layout'||tab==='Style')html+=head('Apply design to')+field('Pages to update','scope',scope,['Current','Selected','All'])+(scope==='Selected'?row(starts().map(i=>btn(title(i).slice(0,p.count===1?3:12),'pick:'+i,targets().includes(i))).join('')):'')
- if((tab==='Layout'||tab==='Style')&&scope!=='Current'&&applied!==designKey())html+=row(btn('Apply current design to '+targets().length+' page'+(targets().length===1?'':'s'),'applyDesign'))+'<small>Photos and crops stay with each page. Undo restores the previous designs.</small>'
+ if(!annual&&(tab==='Layout'||tab==='Style'))html+=head('Apply design to')+field('Pages to update','scope',scope,['Current','Selected','All'])+(scope==='Selected'?row(starts().map(i=>btn(title(i).slice(0,p.count===1?3:12),'pick:'+i,targets().includes(i))).join('')):'')
+ if(!annual&&(tab==='Layout'||tab==='Style')&&scope!=='Current'&&applied!==designKey())html+=row(btn('Apply current design to '+targets().length+' page'+(targets().length===1?'':'s'),'applyDesign'))+'<small>Photos and crops stay with each page. Undo restores the previous designs.</small>'
  if(tab==='Layout'){
- html=head('Page setup')+F('Year','year','number',1000,9999)+field('Pages','count',({1:'Monthly',3:'Quarterly',12:'Annual'})[p.count],['Monthly','Quarterly','Annual'])+F('Paper','size',Object.keys(sizes))+field('Orientation','orientation',p.horizontal?'Landscape':'Portrait',['Portrait','Landscape'])+head('Templates')+row(layouts.map(t=>btn(t,'layout:'+t,t===s.layout)).join(''))+html+head('Print settings')+F('Margin · mm','margin','number',0,45)+F('Binding edge','edge',['Top','Left'])+F('Binding · mm','binding','number',0,30)+F('Bleed · mm','bleed','number',0,10)+F('Crop marks','marks','checkbox')+'<small>Bleed extends the background. Marks add 5 mm on each side. Print the PDF at actual size.</small>'
+ html=head('Page setup')+F('Year','year','number',1000,9999)+field('Pages','count',({1:'Monthly',3:'Quarterly',6:'Bi-annual',12:'Annual'})[p.count],['Monthly','Quarterly','Bi-annual','Annual'])+F('Paper','size',Object.keys(sizes))+field('Orientation','orientation',p.horizontal?'Landscape':'Portrait',['Portrait','Landscape'])+head('Templates')+row(layouts.map(t=>btn(t,'layout:'+t,t===s.layout)).join(''))+html+head('Print settings')+F('Margin · mm','margin','number',0,45)+F('Binding edge','edge',['Top','Left'])+F('Binding · mm','binding','number',0,30)+F('Bleed · mm','bleed','number',0,10)+F('Crop marks','marks','checkbox')+'<small>Bleed extends the background. Marks add 5 mm on each side. Print the PDF at actual size.</small>'
  }
  if(tab==='Style'){
  html+=head('Palette')+row(palettes.map((a,i)=>'<button data-do="colors:'+i+'" style="background:'+a[0]+';color:'+a[1]+'">'+['Cali','Fern','Dusk','Rose'][i]+'</button>').join(''))+row(btn('From photo','auto')+btn('Save theme','theme'))+row(themes().map((v,i)=>btn(v.name,'themeLoad:'+i)).join(''))
  html+=head('Custom colors')
- for(let [k,label] of Object.entries({bg:'Paper',ink:'Text',sun:'Sunday',sat:'Saturday',line:'Grid'}))html+=S(label,k,'color')
+ for(const [key,label] of Object.entries({bg:'Paper',ink:'Default text',monthInk:'Month / period',yearInk:'Year',weekdayHead:'Weekday names',weekdayInk:'Weekday dates',satHead:'Saturday name',sat:'Saturday dates',sunHead:'Sunday name',sun:'Sunday dates',line:'Gridlines'})){
+  const fallback=key==='sunHead'?s.sun:key==='satHead'?s.sat:s.ink
+  html+=field(label,'s.'+key,s[key]||fallback,'color')
+ }
+ html+=head('Event colors')
+ for(const [kind,defaultColor] of Object.entries(eventColors))html+=field(kind,'s.event'+kind,s['event'+kind]||defaultColor,'color')
  html+=head('Typography')+S('Heading','titleFont',fonts)+S('Calendar','font',fonts)+S('Date size %','dateSize','number',40,160)+S('Weekday size %','weekSize','number',40,160)+S('Bold dates','bold','checkbox')+head('Grid')+S('Line · 0.1 mm','stroke','range',0,10)+S('Cell gap %','gap','range',0,35)+S('Writing space','planner','checkbox')
  }
  if(tab==='Dates'){
@@ -162,8 +171,9 @@ function ui(reset=false){
  preview()
 }
 const themes=()=>JSON.parse(localStorage.themes||'[]')
+const customInk=['monthInk','yearInk','weekdayHead','weekdayInk','satHead','sunHead']
 function colors([bg,ink,sun]){
- for(let i of targets())Object.assign(p.pages[i],{bg,ink,sun,sat:ink,accent:sun,line:ink})
+ for(let i of targets()){const s=p.pages[i];for(const k of customInk)delete s[k];Object.assign(s,{bg,ink,sun,sat:ink,accent:sun,line:ink})}
 }
 function go(i){
  m=i;sel=tab==='Photo'?page().layers.findIndex(l=>l.kind==='Photo'):-1;ui(true)
@@ -183,6 +193,9 @@ function update(e){
   if(key==='effect'&&v!=='Regular'&&!obj.overlay)obj.overlay=55
   if(group==='l'&&obj.kind==='Photo')limitCrop(obj)
  }
+ if(group==='l'&&key==='color'&&item().kind==='Title'){
+  for(const i of targets()){delete p.pages[i].monthInk;delete p.pages[i].yearInk}
+ }
  if(group==='l'||group==='s'){
   const target=group==='l'?item():page()
   if(copied.delete(target)&&el.type!=='select-one'){
@@ -193,14 +206,14 @@ function update(e){
   }
  }
  if(group==='l'&&item().kind==='Photo')syncCrop()
- changed(el.type==='select-one')
+ changed(el.type==='select-one'||key==='year')
 }
 panel.oninput=e=>{if(e.target.type!=='select-one')update(e)}
 panel.onchange=e=>{
  let k=e.target.dataset.k
  if(k==='scope'){scope=e.target.value;if(scope==='All'){remember();applyDesign();confirmDesign();changed()}else ui()}
  else if(k==='orientation'){remember();p.horizontal=e.target.value==='Landscape';changed()}
- else if(k==='count'){remember();p.count={Monthly:1,Quarterly:3,Annual:12}[e.target.value];picked=[];m-=m%p.count;sel=-1;changed()}
+ else if(k==='count'){remember();p.count={Monthly:1,Quarterly:3,'Bi-annual':6,Annual:12}[e.target.value];picked=[];m-=m%p.count;sel=-1;changed()}
  else if(['select-one','number'].includes(e.target.type))update(e)
 }
 panel.onfocusout=e=>delete e.target.dataset.edit
@@ -219,7 +232,7 @@ function download(blob,name){
 }
 async function projects(){
  let list=await request('getAll')
- modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.5</small>')
+ modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.6</small>')
 }
 async function switchTo(project){
  if(!await save())return
@@ -228,7 +241,7 @@ async function switchTo(project){
 function importProject(){
  choose('.json,application/json',false,async([f])=>{
  let a=JSON.parse(await f.text())
- if(typeof a.size!=='string'||!Object.hasOwn(sizes,a.size)||![1,3,12].includes(a.count)||!Array.isArray(a.events)||a.pages?.length!==12||!Number.isInteger(a.year))throw Error('Invalid project')
+ if(typeof a.size!=='string'||!Object.hasOwn(sizes,a.size)||![1,3,6,12].includes(a.count)||!Array.isArray(a.events)||a.pages?.length!==12||!Number.isInteger(a.year))throw Error('Invalid project')
  for(let s of a.pages){
  if(!Number.isFinite(a.margin)||!Number.isFinite(a.bleed)||!Number.isFinite(a.binding)||a.bleed<0||a.bleed>10||!Array.isArray(s.layers)||typeof s.labels!=='string')throw Error('Invalid page')
  for(let l of [...s.layers,{src:s.stash}])if(l.src&&!/^data:image\/(png|jpeg|webp);base64,/.test(l.src))throw Error('Invalid image')
@@ -239,8 +252,9 @@ function importProject(){
 }
 function exportMenu(){
  let {W,H}=dims()
- const checks=starts().map(i=>'<label><input class=pick type=checkbox value="'+i+'" '+(i===m?'checked':'')+'>'+ (p.count===1?months[i].slice(0,3):p.count===3?'Q'+(1+i/3):'Full year')+'</label>').join('')
- modal(head('Export calendar')+'<p>'+p.size+' · '+W.toFixed(1)+' × '+H.toFixed(1)+' mm</p><div class=fields>'+field('Format','output','PDF',['PDF','PNG','ZIP'])+field('Resolution · dpi','dpi','300',['150','300'])+'</div>'+row(btn('Current','current')+btn('All pages','all'))+'<div id=checks class="pages'+p.count+'">'+checks+'</div><small>Multiple PNGs download as a ZIP. Print PDFs at 100% scale.</small><footer><button class=primary data-do="build">Create file</button></footer>')
+ const checks=starts().map(i=>'<label><input class=pick type=checkbox value="'+i+'" '+(i===m?'checked':'')+'>'+ (p.count===1?months[i].slice(0,3):p.count===3?'Q'+(1+i/3):title(i))+'</label>').join('')
+ modal(head('Export calendar')+'<p>'+p.size+' · '+W.toFixed(1)+' × '+H.toFixed(1)+' mm</p><div class=fields>'+field('Format','output','PDF',['PDF','PNG','ZIP'])+field('Resolution · dpi','dpi','300',['150','300'])+'</div>'+(p.count===12?'':row(btn('Current','current')+btn('All pages','all')))+'<div id=checks class="pages'+p.count+'">'+checks+'</div><small>Multiple PNGs download as a ZIP. Print PDFs at 100% scale.</small><footer><button class=primary data-do="build">Create file</button></footer>')
+ $('#checks').hidden=p.count===12
  $('#checks').onchange=selectionCount
  selectionCount()
 }
@@ -289,7 +303,9 @@ async function action(key){
  case 'theme':{
  let name=await ask('Theme name','text')
  if(name){let {bg,ink,sun,sat,accent,line,font,titleFont,bold,dateSize,weekSize,gap,stroke}=s
- localStorage.themes=JSON.stringify([...themes(),{name,style:{bg,ink,sun,sat,accent,line,font,titleFont,bold,dateSize,weekSize,gap,stroke}}])}
+ const style={bg,ink,sun,sat,accent,line,font,titleFont,bold,dateSize,weekSize,gap,stroke}
+ for(const key of [...customInk,...Object.keys(eventColors).map(v=>'event'+v)])style[key]=s[key]||null
+ localStorage.themes=JSON.stringify([...themes(),{name,style}])}
  return ui()
  }
  case 'new':return switchTo(fresh())

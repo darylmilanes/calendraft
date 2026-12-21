@@ -143,3 +143,15 @@ footer button.primary{width:100%;min-height:44px}
 #proof[rotated] .viewer{padding:env(safe-area-inset-right) max(6px,env(safe-area-inset-bottom)) env(safe-area-inset-left) max(6px,env(safe-area-inset-top))}
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 58px);z-index:12;pointer-events:none;border-radius:18px;padding:9px 16px;background:#132f49;color:white;font-size:13px;font-weight:500;text-align:center;width:max-content;max-width:92vw}
 .fields label:has([data-k="l.effect"]){grid-column:1/-1}
+#drawer[open]{display:flex;flex-direction:column;align-items:flex-start}
+#drawer small{margin:auto 0 0;padding-top:22px}
+#strip:has(button:nth-child(2):last-child),#checks.pages6{grid-template-columns:repeat(2,minmax(0,1fr))}
+#strip button:first-child:nth-last-child(2),#strip button:first-child:nth-last-child(2)~button{flex-basis:100px}
+#choices .row:has(.yearPick){grid-template-columns:36px 1fr 74px 36px;gap:4px}
+.numberPicker{width:min(300px,88vw);padding:16px}
+.numberPicker h3{text-align:center;margin:4px 0 12px}
+.numbers{max-height:min(308px,55dvh);overflow-y:auto;overscroll-behavior:contain;font-variant-numeric:tabular-nums}
+.numbers>div{position:relative}
+.numbers [role=option]{position:absolute;left:0;right:0;text-align:center;line-height:44px;cursor:pointer;font-size:16px;border-radius:10px}
+.numbers .cursor{background:var(--wash)}
+.numbers [aria-selected=true]{font-weight:700;background:var(--warm);color:var(--accent)}

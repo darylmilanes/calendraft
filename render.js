@@ -5,7 +5,7 @@ const fixed={101:'New Year',409:'Araw ng Kagitingan',501:'Labor Day',612:'Indepe
 const extra={2027:{206:'Chinese New Year',225:'EDSA (working)',325:'Maundy Thursday',326:'Good Friday',327:'Black Saturday',1102:'All Souls',1224:'Christmas Eve'}}
 const eventColors={Birthday:'#148346',Anniversary:'#148346',PTO:'#1265cc',Holiday:'#cf2828',Celebration:'#987000',Reminder:'#de6200'}
 const category=e=>Object.hasOwn(eventColors,e.type)?e.type:'Celebration'
-const eventInk=e=>eventColors[category(e)]
+const eventInk=(e,s)=>s?.['event'+category(e)]||eventColors[category(e)]
 const festive=e=>['Birthday','Anniversary'].includes(e.type)
 // Compare local ISO calendar dates, including both endpoints.
 function includesDate(e,day){
@@ -48,7 +48,7 @@ function grid(c,s,m,w,h,compact){
  for(let i=0;i<7;i++){
  let day=(i+Number(s.monday))%7,a=weekdays[day]
  let label={Full:a,Short:a.slice(0,3),Two:a.slice(0,2),One:a[0],Upper:a.slice(0,3).toUpperCase(),Lower:a.slice(0,3).toLowerCase(),Filipino:'Linggo Lunes Martes Miyerkules Huwebes Biyernes Sabado'.split(' ')[day],Custom:s.labels.split(',')[day]?.trim()||a[0]}[s.format]
- print(label,(i+.5)*col,head/2,Math.min(head*.43,col*.21)*s.weekSize/100,day===0?s.sun:s.ink,true)
+ print(label,(i+.5)*col,head/2,Math.min(head*.43,col*.21)*s.weekSize/100,day===0?s.sunHead||s.sun:day===6?s.satHead||s.sat:s.weekdayHead||s.ink,true)
  }
  c.strokeStyle=s.line;c.lineWidth=s.stroke/10
  for(let i=0;i<rows*7;i++){
@@ -56,7 +56,7 @@ function grid(c,s,m,w,h,compact){
  let gap=Math.min(row,col)*s.gap/200
  if(s.stroke)c.strokeRect(x+gap,y+gap,col-2*gap,row-2*gap)
  if(d<1||d>days)continue
- let ev=events(m,d),color=ev.length?eventInk(ev[0]):day===0?s.sun:day===6?s.sat:s.ink
+ let ev=events(m,d),color=ev.length?eventInk(ev[0],s):day===0?s.sun:day===6?s.sat:s.weekdayInk||s.ink
  if(ev.some(festive)){
   c.save();c.translate(x+gap,y+gap)
   const cw=col-2*gap,ch=row-2*gap,r=Math.min(cw,ch)*.037
@@ -67,9 +67,9 @@ function grid(c,s,m,w,h,compact){
  }
  let planner=s.planner&&!compact
  print(d,x+col*(planner?.22:.5),y+row*(planner?.22:ev.length&&!compact?.32:.5),Math.min(row*.39,col*.29)*s.dateSize/100,color,s.bold)
- if(ev.length&&!compact)ev.slice(0,2).forEach((v,j)=>print(j===1&&ev.length>2?v.name+' +'+(ev.length-2):v.name,x+col*.5,y+row*(.64+j*.19),Math.min(row*.16,col*.12),eventInk(v)))
+ if(ev.length&&!compact)ev.slice(0,2).forEach((v,j)=>print(j===1&&ev.length>2?v.name+' +'+(ev.length-2):v.name,x+col*.5,y+row*(.64+j*.19),Math.min(row*.16,col*.12),eventInk(v,s)))
  if(ev.length&&(compact||ev.length>2)){
-  const inks=[...new Set(ev.map(eventInk))]
+  const inks=[...new Set(ev.map(v=>eventInk(v,s)))]
   inks.forEach((ink,j)=>{c.fillStyle=ink;c.fillRect(x+col*(.25+j*.5/inks.length),y+row*(compact?.84:.94),col*.5/inks.length,row*.045)})
  }
  }
@@ -107,12 +107,12 @@ async function render(canvas,m,dpi,selection=-1){
   c.fillStyle=l.tint;c.globalAlpha*=l.overlay/100;c.fillRect(0,0,a,t)
  }
  }else if(l.kind==='Calendar'){
- let count=p.count,cols=count===12?(a>t?4:3):count===3&&a>t?3:1
+ let count=p.count,cols=count===12?(a>t?4:3):count===6?(a>t?3:2):count===3&&a>t?3:1
  let aw=a/cols,ah=t/(count/cols)
  for(let j=0;j<count;j++){
  c.save();c.translate(j%cols*aw,Math.floor(j/cols)*ah)
  if(count>1){
- c.fillStyle=s.ink;c.font='bold '+Math.min(ah*.1,aw*.105)+'px '+s.titleFont
+ c.fillStyle=s.monthInk||s.ink;c.font='bold '+Math.min(ah*.1,aw*.105)+'px '+s.titleFont
  c.fillText(months[m+j],aw/2,ah*.08,aw*.9);c.translate(aw*.035,ah*.16)
  }
  grid(c,s,m+j,count>1?aw*.93:aw,count>1?ah*.79:ah,count>1);c.restore()
@@ -121,11 +121,25 @@ async function render(canvas,m,dpi,selection=-1){
  c.fillStyle=l.color
  if(l.kind==='Circle'){c.beginPath();c.ellipse(a/2,t/2,a/2,t/2,0,0,7);c.fill()}else c.fillRect(0,0,a,t)
  }else{
- let title=l.kind==='Title',lines=(l.text||'').replaceAll('{month}',p.count===12?'':p.count===3?'Q'+(m/3+1):months[m]).replaceAll('{year}',p.year).trim().split('\n')
+ const title=l.kind==='Title',period=p.count===12?'':p.count===6?(m?'Jul–Dec':'Jan–Jun'):p.count===3?'Q'+(m/3+1):months[m]
+ const lines=(l.text||'').replaceAll('{month}',period||'').trim().split('\n')
  let fs=Math.min(l.size*.35278,t*.83/lines.length)
  c.fillStyle=l.color||s.ink;c.font=(l.italic?'italic ':'')+(l.bold?'bold ':'')+fs+'px '+(l.font||(title?s.titleFont:s.font))
  c.textAlign=l.align;c.letterSpacing=l.tracking+'px'
- lines.forEach((v,j)=>c.fillText(v,l.align==='left'?0:l.align==='right'?a:a/2,t/2+(j-(lines.length-1)/2)*fs*1.13,a))
+ lines.forEach((v,j)=>{
+  const parts=v.split(/(\{year\})/g),y=t/2+(j-(lines.length-1)/2)*fs*1.13
+  const words=parts.map(part=>part==='{year}'?String(p.year):part)
+  const widths=words.map(word=>c.measureText(word).width),width=widths.reduce((n,k)=>n+k,0)
+  const ratio=Math.min(1,a/(width||1))
+  const left=l.align==='left'?0:l.align==='right'?a-width*ratio:(a-width*ratio)/2
+  c.save();c.translate(left,y);c.scale(ratio,1);c.textAlign='left'
+  let x=0
+  words.forEach((word,i)=>{
+   c.fillStyle=(title&&(parts[i]==='{year}'?s.yearInk:s.monthInk))||l.color||s.ink
+   c.fillText(word,x,0);x+=widths[i]
+  })
+  c.restore()
+ })
  }
  c.restore()
  if(i===selection){c.save();c.strokeStyle='#1685f8';c.lineWidth=.6;c.setLineDash([2,1]);c.strokeRect(x,y,a,t);c.fillStyle=c.strokeStyle;c.fillRect(x+a-2,y+t-2,4,4);c.restore()}

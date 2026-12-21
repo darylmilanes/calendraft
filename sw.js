@@ -1,5 +1,5 @@
-const key='calendraft-2.5'
-const assets=['./','index.html','style.css?v=2.5','files.js?v=2.5','render.js?v=2.5','controls.js?v=2.5','app.js?v=2.5','photos.js?v=2.5','heif-worker.js?v=2.5','heif.js?v=2.5','manifest.webmanifest','icon-192.png','icon-512.png','favicon.ico']
+const key='calendraft-2.6'
+const assets=['./','index.html','style.css?v=2.6','files.js?v=2.6','render.js?v=2.6','controls.js?v=2.6','app.js?v=2.6','photos.js?v=2.6','heif-worker.js?v=2.6','heif.js?v=2.6','manifest.webmanifest','icon-192.png','icon-512.png','favicon.ico']
 self.oninstall=e=>e.waitUntil(caches.open(key).then(c=>c.addAll(assets.map(url=>new Request(new URL(url,self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil((async()=>{
  for(const name of await caches.keys())if(/^calendraft-\d+\.\d+$/.test(name)&&name!==key)await caches.delete(name)
