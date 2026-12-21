@@ -121,3 +121,9 @@ footer button.primary{width:100%;min-height:44px}
 .refreshing div{display:flex;align-items:center;gap:9px;padding:10px 16px;background:white;border-radius:18px;font-size:13px}
 .refreshing img{width:28px;border-radius:8px}
 @media(prefers-reduced-motion:no-preference){.refreshing img{animation:breathe .9s ease-in-out infinite alternate}@keyframes breathe{to{opacity:.55;transform:scale(.9)}}}
+.row:has([data-do="browse"]) button:last-child,#filePhotos{grid-column:1/-1}
+.photoProgress{display:grid;justify-items:center;text-align:center;gap:10px;padding-top:24px}
+.photoProgress img{width:52px;border-radius:14px}
+.photoProgress p:empty{margin:0}
+.failedPhotos{padding-left:18px;overflow-wrap:anywhere;max-height:24dvh;overflow:auto}
+@media(prefers-reduced-motion:no-preference){.photoProgress img{animation:breathe .9s ease-in-out infinite alternate}}

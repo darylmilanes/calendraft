@@ -64,8 +64,8 @@ async function preview(){
  const n=++seq;fit();$('#undo').disabled=!past.length;$('#redo').disabled=!future.length
  try{
  let c=await render(document.createElement('canvas'),m,135,tab==='Layers'||tab==='Photo'?sel:-1)
- if(n!==seq)return
- paper.width=c.width;paper.height=c.height;paper.getContext('2d').drawImage(c,0,0)
+ if(n!==seq){c.width=c.height=1;return}
+ paper.width=c.width;paper.height=c.height;paper.getContext('2d').drawImage(c,0,0);c.width=c.height=1
  }catch(e){if(n===seq)$('#status').textContent='Preview failed'}
 }
 const title=i=>p.count===1?months[i]:p.count===3?'Quarter '+(i/3+1):'Full year'
@@ -90,7 +90,7 @@ function ui(reset=false){
  html+=head('Weekdays')+S('Monday first','monday','checkbox')+S('Weekdays','format',['Full','Short','Two','One','Upper','Lower','Filipino','Custom'])+(s.format==='Custom'?S('Sun to Sat','labels','area'):'')+row(btn('Copy weekdays to all','copyDays'))+head('Project events')+F('Philippine holidays','ph','checkbox')+'<small>2027 follows Proclamation 1427. Other years use recurring dates only. Add separately declared dates such as Eid below. Compact pages mark event dates.</small>'+head('Saved events')+eventList()
  }
  if(tab==='Photo'){
- html+=row(btn('Choose photo','upload')+btn('Distribute photos','multi'))+'<small>Multiple photos fill consecutive pages starting here. Drag the image to crop within its frame.</small>'
+ html+=row(btn('Choose photo','upload')+btn('Browse Files','browse')+btn('Distribute photos','multi'))+'<small>Multiple photos fill consecutive pages starting here. Drag the image to crop within its frame.</small>'
  if(l?.kind==='Photo')html+=head('Crop & rotate')+L('Zoom','zoom','range',100,500)+L('Horizontal','panX','range',-200,200)+L('Vertical','panY','range',-200,200)+L('Rotate image °','turn','range',-180,180)+head('Overlay')+L('Overlay','tint','color')+L('Strength','overlay','range')+row(btn('Reset crop','reset')+btn('Photo on all pages','photoAll'))
  }
  if(tab==='Layers'){
@@ -145,32 +145,6 @@ function choose(accept,multiple,fn){
  input.onchange=async()=>{try{if(input.files.length)await fn([...input.files])}catch(err){ask('Could not load file. '+err.message)}}
  input.click()
 }
-async function photo(file){
- let src=await new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)})
- let img=await picture(src),scale=Math.min(1,3600/Math.max(img.width,img.height))
- if(scale===1&&/^image\/(png|jpeg|webp)$/.test(file.type))return src
- let c=document.createElement('canvas');c.width=img.width*scale;c.height=img.height*scale;c.getContext('2d').drawImage(img,0,0,c.width,c.height)
- return file.type==='image/png'?c.toDataURL():c.toDataURL('image/jpeg',.95)
-}
-function upload(mode){
- choose('image/*',mode==='multi',async files=>{
- let ids=starts().filter(i=>i>=m),data=[]
- if(files.length>ids.length&&!await ask('Only '+ids.length+' pages remain. Use the first '+ids.length+' photos?','confirm'))return
- for(let f of files.slice(0,ids.length))data.push(await photo(f))
- remember()
- data.forEach((src,j)=>{
- let s=p.pages[ids[j]]
- if(mode==='Logo'){sel=s.layers.push({...layer('Logo',75,5,20,15),src})-1}
- else if(mode==='replace')item().src=src
- else{
- let a=j===0&&item()?.kind==='Photo'?item():s.layers.find(l=>l.kind==='Photo')
- if(!a){a=layer('Photo',5,5,50,32);s.layers.push(a)}
- Object.assign(a,{src,zoom:100,panX:0,panY:0,turn:0})
- if(!j)sel=s.layers.indexOf(a)
- }
- });changed()
- })
-}
 function modal(html){
  $('#body').innerHTML=html;prepare($('#body'))
  if(!dialog.open)dialog.showModal()
@@ -181,7 +155,7 @@ function download(blob,name){
 }
 async function projects(){
  let list=await request('getAll')
- modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.2</small>')
+ modal(head('My projects')+'<input id=projectName style="width:100%" value="'+esc(p.name)+'">'+row(btn('Rename','rename')+btn('New','new')+btn('Duplicate','copy'))+row(btn('Import','import')+btn('Export project','backup'))+'<hr>'+list.map(a=>row(btn(a.name+' · '+a.year,'open:'+a.id,p.id===a.id)+(a.id!==p.id?btn('Delete','delete:'+a.id):''))).join('')+'<p>Projects stay in this browser. Export a backup before clearing site data. To install, choose Add to Home Screen or Install app in your browser menu.</p><small>CalenDraft v2.3</small>')
 }
 async function switchTo(project){
  if(!await save())return
@@ -243,6 +217,7 @@ async function action(key){
  case 'pick':picked=picked.includes(i)?picked.filter(x=>x!==i):[...picked,i];return ui()
  case 'tab':tab=arg;if(tab==='Photo'&&l?.kind!=='Photo')sel=a.findIndex(x=>x.kind==='Photo');return ui(true)
  case 'select':sel=i;foldState.Layers='Edit layer';return ui(true)
+ case 'browse':return upload('upload',true)
  case 'upload':case 'replace':case 'multi':return upload(op)
  case 'add':foldState.Layers='Edit layer';if(arg==='Logo')return upload('Logo');break
  case 'theme':{

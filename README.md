@@ -1,4 +1,4 @@
-# CalenDraft 2.2
+# CalenDraft 2.3
 
 An offline-capable calendar designer. Serve the repository root over HTTPS (GitHub Pages) or run `python -m http.server` on localhost. No build, account or API key required.
 
@@ -6,7 +6,7 @@ An offline-capable calendar designer. Serve the repository root over HTTPS (GitH
 
 1. Choose a year, page grouping and paper size in Layout. Monthly produces 12 pages, quarterly uses January, April, July and October as the design pages, and annual uses January. Switching back restores the other pages.
 2. Choose Current, Selected or All before applying a template or style. Selected always includes the page on screen. Applying a template resets the main calendar and title frames.
-3. In Photo, choose an image or distribute several in selection order starting with the current page. Drag inside the frame to crop. Larger photos are reduced to 3600 pixels on the longest edge.
+3. In Photo, choose an image or distribute several in selection order starting with the current page. Drag inside the frame to crop. Large images are resized to fit 3900 pixels on the longest edge and 12 megapixels, without upscaling.
 4. Use Dates for events and weekday labels. Custom labels start with Sunday, separated by commas. Monthly cells show up to two labels and a count of remaining events. Quarterly and annual pages highlight dates only.
 5. In Layers, drag a frame or its lower-right handle. Use the controls for precise position, size, rotation, opacity and stacking. Title tokens are `{month}` and `{year}`. Fonts depend on the device.
 6. In Export, choose pages and 150 or 300 dpi. PDFs embed JPEG page images. Multiple PNGs download as a ZIP. Use actual size when printing. A4 measures 210 × 297 mm, Letter 8.5 × 11 inches and Folio 8.5 × 13 inches. Bleed extends the background. Marks require an additional 5 mm per edge. Use larger stock for these options. On memory-limited devices, export fewer pages at a time.
@@ -32,3 +32,15 @@ Use Dates → Saved events → Add event. Choose a date, including the first yea
 Tap outside dialogs to dismiss them. Only one section opens at a time. Refresh app saves the project and checks the deployed GitHub Pages site for fresh files. Changes must finish deploying first. Upload the root files together if deploying manually. No Firestore changes or project migration are needed.
 
 Changed files for 2.2 include index.html, app.js, controls.js, style.css, render.js, sw.js and README.md.
+
+## Version 2.3
+
+Use Photo → Choose photo for the system photo picker or Browse Files for a saved copy. iOS controls downloading an iCloud original before handing it to the browser. If it stalls, open the picture in Photos on a reliable connection and wait for the full image, then try again. The app cannot force a cloud download or measure its progress. For an unsupported format, save a JPEG or PNG copy to Files.
+
+CalenDraft prepares images locally, retries temporary read errors twice and checks the result before adding it. Distribute photos processes one file at a time. Failed files leave their assigned pages untouched. Try again or select replacements in the order listed. Large files can still exceed device memory. HEIC fallback imports the primary still image as JPEG. It does not preserve Live Photo motion or HDR metadata. The fallback limit is 50 megapixels. Image quality at print size depends on the source resolution and crop.
+
+Deploy all root files together. Updated index.html, app.js, controls.js, style.css, sw.js and README.md. Added photos.js, heif-worker.js, heif.js and HEIF-LICENSE.txt. No project migration, external photo service or Firestore changes.
+
+### Decoder attribution
+
+heif.js is the unmodified libheif-wasm/libheif-bundle.js from [libheif-js 1.23.7](https://www.npmjs.com/package/libheif-js/v/1.23.7) under LGPL-3.0. See HEIF-LICENSE.txt. The decoder is loaded separately in a worker and can be replaced with an API-compatible build. [Wrapper source and build instructions](https://github.com/catdad-experiments/libheif-js) and [libheif 1.23.7 source](https://github.com/strukturag/libheif/tree/v1.23.7).
